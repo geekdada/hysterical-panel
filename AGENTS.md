@@ -130,7 +130,7 @@ hysterical-panel/
 ├── pnpm-workspace.yaml / pnpm-lock.yaml  workspace 定义（packages: frontend）与唯一锁文件
 ├── VERSION                     全应用版本号（frontend/package.json 必须与之一致）
 ├── RELEASING.md                发布流程；scripts/release.sh 配套
-├── .github/workflows/          release.yml：push `v*` tag 后构建并推 GHCR 镜像，再建 draft release
+├── .github/workflows/          ci.yml（PR / master 测试与构建检查）；release.yml（push `v*` tag 后构建并推 GHCR 镜像，再建 draft release）
 ├── backend/
 │   ├── main.go                 启动：migration + openapi-schema 子命令 + ipmeta + 采集器 + 路由
 │   ├── Makefile / README.md    命令与人类向运行说明 + 接口表
