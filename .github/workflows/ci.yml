@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [[ -n "$unformatted" ]]; then
+            echo "The following Go files are not formatted with gofmt:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+        run: go build ./...
+
+  frontend-check:
+    name: Frontend lint, format & i18n
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        env:
+          HUSKY: "0"
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm --filter hysterical-panel-frontend lint
+
+      - name: Check formatting
+        run: pnpm --filter hysterical-panel-frontend format:check
+
+      - name: Check i18n
+        run: pnpm --filter hysterical-panel-frontend i18n:check
+
+      - name: Check version consistency
+        shell: bash
+        run: |
+          set -euo pipefail
+          version_file="$(tr -d '[:space:]' < VERSION)"
+          package_version="$(node -p "require('./frontend/package.json').version")"
+          if [[ "$version_file" != "$package_version" ]]; then
+            echo "VERSION ($version_file) must match frontend/package.json version ($package_version)" >&2
+            exit 1
+          fi
+
+  frontend-build:
+    name: Frontend typecheck & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        env:
+          HUSKY: "0"
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate OpenAPI schema and client types
+        run: pnpm --filter hysterical-panel-frontend api:sync
+
+      - name: Build
+        env:
+          VITE_API_BASE_URL: ""
+        run: pnpm --filter hysterical-panel-frontend build
+
+      - name: Typecheck
+        run: pnpm --filter hysterical-panel-frontend typecheck
+
+      - name: Check generated route tree
+        run: git diff --exit-code frontend/src/routeTree.gen.ts
