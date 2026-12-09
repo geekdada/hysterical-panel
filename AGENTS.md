@@ -98,8 +98,8 @@
 8. **后端是 OpenAPI 契约的唯一来源。**
    `internal/api/dto.go` 的结构体 + `internal/api/openapi.go` 生成 `/api/openapi.json`（也可 `make openapi` 落地成文件），前端据此生成 TS 类型。**新增/改动 `/api/panel/*` 接口时同步更新 DTO 并重生成 schema**。`/api/hysteria/auth`、`/api/anytls/auth`、`/api/oidc/*` 故意不进 schema（它们由节点 / Connected App 调用，不是前端 client 的一部分）。`/api/mgmt/*` 同样不进 `/api/openapi.json`，但有自己的 spec：`openapi_management.go` 的 `BuildManagementOpenAPISpec()` 生成，经 `/api/mgmt/openapi.json`（mgmt token）与 `/api/panel/management-api/openapi.json`（admin）提供。
 
-9. **Passkey（WebAuthn）是密码之外的第二登录方式，不替代密码。**
-   基于 `go-webauthn/webauthn`，落在 `internal/api/passkeys.go` + 两张 collection：`passkey_credentials`（每凭据一行，私有 `credential` JSON `Hidden`）、`passkey_sessions`（challenge 暂存，`passkeyChallengeTTL` 5min，用后即焚）。登录走公开的 `POST /api/panel/passkeys/login/{options,finish}`（finish 成功签发与密码登录同形的 token+record，同样过 `bindAuthGate` 的 status/verified 门禁）；注册/列举/删除挂在 `/users/{id}/passkeys/*`，受 `requireActiveSelf` / `requireActiveAdminOrSelf` 守。**RP ID 与允许的 origin 由 `PANEL_WEBAUTHN_RP_ID` / `PANEL_WEBAUTHN_ORIGINS` 配置；未配（且无静态面板 origin）则 passkey 整体禁用**，`/config` 的 `passkeys` 标志据此告诉前端是否渲染入口。
+9. **Passkey（WebAuthn）可单独登录；有 passkey 的 User 用密码登录还需 Passkey Confirmation（ADR-0016）。**
+   基于 `go-webauthn/webauthn`，落在 `internal/api/passkeys.go` + 两张 collection：`passkey_credentials`（每凭据一行，私有 `credential` JSON `Hidden`）、`passkey_sessions`（challenge 暂存，`passkeyChallengeTTL` 5min，用后即焚）。登录走公开的 `POST /api/panel/passkeys/login/{options,finish}`（finish 成功签发与密码登录同形的 token+record，同样过 `bindAuthGate` 的 status/verified 门禁）；密码登录：`OnRecordAuthRequest` 里的 `requirePasskeyConfirmation`（`passkey_confirmation.go`）在密码正确、passkey 已启用且 User 有当前 RP ID 下的 passkey 时，不发 token，而是返回 401 `passkey confirmation required` + `passkey_confirmation.{challenge_id,options}`（`passkey_sessions.kind=password_confirmation`，`scope` = tokenKey 的 sha256），前端再调公开的 `POST /api/panel/passkeys/confirmation/finish` 换 token。challenge 单次有效，断言失败、改过密码或已无可用 passkey 都要重新输入密码；OTP / OAuth2 登录不需要确认。不用 PocketBase 原生 MFA，原因见 ADR。注册/列举/删除挂在 `/users/{id}/passkeys/*`，受 `requireActiveSelf` / `requireActiveAdminOrSelf` 守。**RP ID 与允许的 origin 由 `PANEL_WEBAUTHN_RP_ID` / `PANEL_WEBAUTHN_ORIGINS` 配置；未配（且无静态面板 origin）则 passkey 整体禁用**，`/config` 的 `passkeys` 标志据此告诉前端是否渲染入口。
 
 10. **Management API 是「默认不存在」的外部管理通道。**
     `/api/mgmt/*`（`management_api.go`）公开无面板登录，唯一门禁是 `Authorization: Bearer <token>`。**功能未启用时一律返回 404（不泄露其存在）**，启用但 token 错返回 401。开关与 token **哈希**存在 `app_settings`（`management_api_enabled` / `management_api_token_hash`，只存 `sha256` hex，明文 token 仅在启用/轮换响应里回显一次）：admin 经 `PATCH /settings` 首次启用时自动生成，或 `POST /management-api/rotate` 轮换。用户只有 `GET /api/mgmt/users`（按 id、email 或 auth_string 精确查）与 `POST /api/mgmt/users`（建号，自动生成密码与 auth_string、均不返回）。订阅有 `GET /subscription-types`、`GET|POST /users/{id}/subscriptions`、`POST /users/{id}/subscriptions/{subscriptionId}/top-up`、`DELETE /users/{id}/subscriptions/{subscriptionId}`，复用面板生命周期，不开放 Type 写操作或 Reschedule；Grant / Top-up 不幂等，mgmt 状态冲突返回 409（面板保持原状态码，ADR-0013）。节点有 `GET|POST /api/mgmt/nodes`、`GET|PATCH|DELETE /api/mgmt/nodes/{id}`、`POST /api/mgmt/nodes/{id}/test`，直接复用面板 handler（开启 / 关闭即 PATCH `enabled`，DELETE 为软删除）；唯一差别在 `management_api_nodes.go` 的 `mgmtUpdateNode`：`api_url` 变了必须同时传新 `api_secret`，否则 400（ADR-0011）。路由在 `management_api.go` 的 `managementRoutes()` 表里声明；改 mgmt 接口时同步改 `openapi_management.go` 的 spec，测试会检查路由与 spec 一一对应、示例符合 schema。前端文档页 `/settings/management-api` 直接渲染这份 spec。
@@ -137,7 +137,7 @@ hysterical-panel/
 │   ├── Dockerfile / .dockerignore
 │   ├── go.mod / go.sum         module 名为 hysterical-panel
 │   ├── mmdb/                    ipinfo_lite.mmdb（ipmeta 读取）
-│   ├── migrations/             代码式迁移，启动自动应用（1730000001..41）
+│   ├── migrations/             代码式迁移，启动自动应用（1730000001..42）
 │   └── internal/
 │       ├── config/             环境变量（caarlos0/env）+ test
 │       ├── cryptobox/          AES-GCM 加解密节点 secret
@@ -271,7 +271,7 @@ hysterical-panel/
 `monitors` / `alerts` / `alert_deliveries`：Monitor 以 `kind + typed config JSON` 定义条件、severity 与可选 Channels。Node Monitor（offline / high-traffic）另有 1m–24h evaluation window 与 Node scope，每 5s 评估；User Monitor（`low_allowance` 的 `threshold_percent` 1–99、`expiring_subscription` 的 `threshold_days` 1–90）没有这两个字段（API 返回 null），每 60s 评估所有 active、verified、有当前订阅的 User。Alert 按 Monitor+Node 或 Monitor+User 维护 `firing`→`resolved|cancelled` 生命周期，`node` / `user` 恰有其一；User Alert 存 `user_email_snapshot`，User 被删除时先以 `user_deleted` cancel 再由 PocketBase 清空引用，停用/未验证以 `user_unavailable`、无当前订阅以 `subscription_ended` 静默 cancel。历史保留 30 天；Notification 异步、3 并发、每 Channel 只尝试一次，失败只存安全错误码。
 
 `passkey_credentials`：每个已注册 passkey 一行。`user` (relation→users)、`credential_id`、`user_handle`、`rp_id`、`name`、`credential` (json, **`Hidden`，私有凭据**)、`transports`、`sign_count`、`backup_eligible`/`backup_state`/`clone_warning` (bool)、`last_used_at`。
-`passkey_sessions`：WebAuthn challenge 暂存（`login` / `registration` / 可复用的敏感字段 reveal `sensitive_field_reveal` 三种 `kind`）。`challenge_id`、`user` (relation)、隐藏的 `scope`（reveal 绑定目标记录）、`session_data` (json, **`Hidden`**)、`expires_at`（TTL 5min）、`consumed_at`（用后即焚）。
+`passkey_sessions`：WebAuthn challenge 暂存（`login` / `registration` / 可复用的敏感字段 reveal `sensitive_field_reveal` / 密码登录后的 `password_confirmation` 四种 `kind`）。`challenge_id`、`user` (relation)、隐藏的 `scope`（reveal 绑定目标记录；`password_confirmation` 绑定 User 当前 tokenKey 的 sha256）、`session_data` (json, **`Hidden`**)、`expires_at`（TTL 5min）、`consumed_at`（用后即焚）。
 
 `email_sendouts` / `email_sendout_recipients`：Email Sendout 与每个收件人一行。Sendout 保存浏览器生成、原样发送的 `html` / `text` 与 editor JSON `content`、`language`、`audience`（`single`/`all`）、`created_by` + `created_by_email` 快照、`cancelled_at`；状态不落库，由 Recipient 计数推导。Recipient 的 `status` 为 `pending`/`sending`/`sent`/`failed`/`skipped`/`cancelled`，`reason` 为安全错误码，`email` 记录最近一次投递的地址；User 删除后 `user` 置空而行保留。历史永久保留。
 
@@ -348,6 +348,8 @@ hysterical-panel/
 `POST /api/panel/register` — 自助注册（进 OpenAPI，标记无需鉴权）。访问与是否要码由 `app_settings` + `registrationDecision` 决定；`verified := codeRequired`；经码自动登录（返回 token+record），开放无码发验证邮件并返回 `{requires_verification:true}`（依赖 SMTP，未配 503）。强制 `role=user`/`status=active`，`auth_string` 系统生成。按 IP 限流。邮箱验证由前端 `/verify` 调 PocketBase 内置 `POST /api/collections/users/confirm-verification` 完成（非本项目自建端点）。
 
 `POST /api/panel/passkeys/login/{options,finish}` — passkey 无密码登录（公开，无需先登录）。`options` 发 challenge，`finish` 校验断言成功后签发与密码登录同形的 token+record（仍过 `bindAuthGate` 的 status/verified 门禁）。passkey 未配置时（见决策 #9）这两个端点不可用。
+
+`POST /api/panel/passkeys/confirmation/finish` — 完成密码登录的 Passkey Confirmation（公开）。`challenge_id` 来自密码登录的 401 响应，断言须来自该 User 的 passkey；成功签发与密码登录同形的 token+record（仍过 `bindAuthGate`）。
 
 **OAuth2 登录**：provider 在 `/_/` 的 users collection 里配置。前端登录页读内置 `GET /api/collections/users/auth-methods` 渲染按钮；provider 回调公开的 `GET|POST /api/panel/oauth2-redirect`（不进 OpenAPI），它把 `code` / `state` / `error` 303 转发到 `PANEL_FRONTEND_URL_BASE + /oauth-callback`，前端再调内置 `auth-with-oauth2`。`oauth2_login.go` 拒绝新建用户（403 `no account matches this sign-in`），只按已绑定身份或邮箱匹配已有账号；仍过 `bindAuthGate`。各 provider 回调地址须登记为 `<后端公开地址>/api/panel/oauth2-redirect`，不是 PocketBase 的 `/api/oauth2-redirect`；前后端不同源时须设 `PANEL_FRONTEND_URL_BASE`。Apple 的 `form_post` 由 POST 分支接收。「社交账号登录」区域的关联管理走 `/users/{id}/oauth-links`，见上方面板接口。设置页可主动关联未关联的 provider：前端带当前 session token 调 `auth-with-oauth2`，PocketBase 优先关联到 token 对应用户，与邮箱无关；身份已属于其他用户时 hook 返回 409，不切换账号。详见 backend/README.md。
 

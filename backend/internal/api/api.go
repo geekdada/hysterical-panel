@@ -223,6 +223,7 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 	// Public passkey login endpoints — no auth required.
 	se.Router.POST("/api/panel/passkeys/login/options", h.passkeyLoginOptions)
 	se.Router.POST("/api/panel/passkeys/login/finish", h.passkeyLoginFinish)
+	se.Router.POST("/api/panel/passkeys/confirmation/finish", h.passkeyConfirmationFinish)
 
 	// Public OIDC abort for a User who is not signed in to the panel.
 	se.Router.POST("/api/panel/oidc/requests/{handle}/abort", h.abortOIDCAuthorizationRequest).Bind(h.requireOIDCServing())
@@ -383,7 +384,7 @@ func (h *Handlers) bindAuthGate() {
 		if err := blockDisabled(e.Record); err != nil {
 			return err
 		}
-		if err := h.rejectPasswordForPasskeyUser(e); err != nil {
+		if err := h.requirePasskeyConfirmation(e); err != nil {
 			return err
 		}
 		return e.Next()

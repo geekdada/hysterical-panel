@@ -2,7 +2,15 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { Button, Card, Input, Label, TextField } from "@heroui/react";
-import { login, loginWithPasskey, startOAuthLogin } from "~/api/auth";
+import {
+  PasskeyConfirmationEndedError,
+  confirmPasswordLogin,
+  isPasskeySoftError,
+  login,
+  loginWithPasskey,
+  startOAuthLogin,
+  type PasskeyConfirmation,
+} from "~/api/auth";
 import { loginMethodsQueryOptions, panelConfigQueryOptions } from "~/api/queries";
 import { EmailCodeLoginForm, useEmailCodeLogin } from "~/components/email-code-login";
 import { OAuthProviderIcon } from "~/components/oauth-provider-icon";
@@ -46,13 +54,21 @@ function LoginPage() {
   const [method, setMethod] = useState<LoginMethod>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState<PasskeyConfirmation | null>(null);
+  const [confirmationEnded, setConfirmationEnded] = useState(false);
   const goToDestination = () => {
     window.location.href = destination;
   };
   const loginMutation = useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) =>
       login(email, password),
-    onSuccess: goToDestination,
+    onSuccess: (result) => {
+      if (result.status === "signed-in") {
+        goToDestination();
+        return;
+      }
+      setConfirmation(result.confirmation);
+    },
   });
   const passkeyMutation = useMutation({
     mutationFn: () => loginWithPasskey(),
@@ -77,6 +93,7 @@ function LoginPage() {
 
   function resetLoginErrors() {
     loginMutation.reset();
+    setConfirmationEnded(false);
     passkeyMutation.reset();
     oauthMutation.reset();
     emailCode.resetErrors();
@@ -89,7 +106,14 @@ function LoginPage() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    setConfirmationEnded(false);
     loginMutation.mutate({ email, password });
+  }
+
+  function leaveConfirmation(ended: boolean) {
+    setConfirmation(null);
+    setPassword("");
+    setConfirmationEnded(ended);
   }
 
   const passwordError =
@@ -97,7 +121,9 @@ function LoginPage() {
       ? localizeApiError(loginMutation.error.message)
       : loginMutation.error
         ? m.auth_login_failed()
-        : "";
+        : confirmationEnded
+          ? m.auth_passkey_confirmation_ended()
+          : "";
   const alternativeError =
     passkeyMutation.error instanceof Error
       ? localizeApiError(passkeyMutation.error.message)
@@ -109,17 +135,25 @@ function LoginPage() {
             ? m.auth_oauth_login_failed()
             : "";
 
+  if (confirmation) {
+    return (
+      <AuthShell>
+        <LoginHeader appName={appName} description={m.auth_passkey_confirmation_desc()} />
+        <PasskeyConfirmationStep
+          confirmation={confirmation}
+          onConfirmed={goToDestination}
+          onLeave={leaveConfirmation}
+        />
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell>
-      <Card.Header className="flex-col items-start gap-1 px-6 pt-6 pb-0">
-        <AuthBrandMark />
-        <Card.Title className="text-[15px] font-semibold tracking-tight text-foreground">
-          {appName}
-        </Card.Title>
-        <Card.Description className="text-[13px] text-muted">
-          {search.reauth ? m.auth_reauth_desc() : m.auth_sign_in_continue()}
-        </Card.Description>
-      </Card.Header>
+      <LoginHeader
+        appName={appName}
+        description={search.reauth ? m.auth_reauth_desc() : m.auth_sign_in_continue()}
+      />
       <Card.Content className="flex flex-col gap-4 px-6 pt-4 pb-6">
         {method === "email-code" && emailCodeEnabled ? (
           <EmailCodeLoginForm
@@ -152,6 +186,7 @@ function LoginPage() {
                 value={password}
                 onChange={(e) => {
                   loginMutation.reset();
+                  setConfirmationEnded(false);
                   setPassword(e.target.value);
                 }}
               />
@@ -241,5 +276,74 @@ function LoginPage() {
         )}
       </Card.Content>
     </AuthShell>
+  );
+}
+
+function LoginHeader({ appName, description }: { appName: string; description: string }) {
+  return (
+    <Card.Header className="flex-col items-start gap-1 px-6 pt-6 pb-0">
+      <AuthBrandMark />
+      <Card.Title className="text-[15px] font-semibold tracking-tight text-foreground">
+        {appName}
+      </Card.Title>
+      <Card.Description className="text-[13px] text-muted">{description}</Card.Description>
+    </Card.Header>
+  );
+}
+
+interface PasskeyConfirmationStepProps {
+  confirmation: PasskeyConfirmation;
+  onConfirmed: () => void;
+  /** ended is true when the challenge is used up and the password must be entered again. */
+  onLeave: (ended: boolean) => void;
+}
+
+function PasskeyConfirmationStep({
+  confirmation,
+  onConfirmed,
+  onLeave,
+}: PasskeyConfirmationStepProps) {
+  const confirmMutation = useMutation({
+    mutationFn: () => confirmPasswordLogin(confirmation),
+    onSuccess: onConfirmed,
+    onError: (error) => {
+      if (error instanceof PasskeyConfirmationEndedError) onLeave(true);
+    },
+  });
+  const error = confirmMutation.error;
+  const errorMessage = !error
+    ? ""
+    : isPasskeySoftError(error)
+      ? m.auth_passkey_confirmation_cancelled()
+      : localizeApiError(error.message);
+
+  return (
+    <Card.Content className="flex flex-col gap-4 px-6 pt-4 pb-6">
+      {errorMessage && (
+        <p className="text-sm text-danger" role="alert">
+          {errorMessage}
+        </p>
+      )}
+      <Button
+        type="button"
+        variant="primary"
+        fullWidth
+        isDisabled={confirmMutation.isPending}
+        onPress={() => confirmMutation.mutate()}
+      >
+        {confirmMutation.isPending
+          ? m.auth_checking_passkeys()
+          : m.auth_passkey_confirmation_action()}
+      </Button>
+      <Button
+        type="button"
+        variant="secondary"
+        fullWidth
+        isDisabled={confirmMutation.isPending}
+        onPress={() => onLeave(false)}
+      >
+        {m.auth_back_to_sign_in()}
+      </Button>
+    </Card.Content>
   );
 }
