@@ -79,7 +79,9 @@ export function AnnouncementEditor({
   }, [busy]);
 
   return (
-    <div className="overflow-hidden rounded-lg border bg-field">
+    // overflow-clip keeps the rounded corners without creating a scroll container,
+    // so the toolbar can stick to the page viewport.
+    <div className="overflow-clip rounded-lg border bg-field">
       {editor ? (
         <EditorToolbar
           editor={editor}

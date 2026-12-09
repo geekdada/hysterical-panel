@@ -63,7 +63,7 @@ export function EditorToolbar({
     <>
       <Toolbar
         aria-label={m.announcement_editor_toolbar()}
-        className="flex w-full flex-wrap items-center gap-0.5 rounded-none border-b px-2 py-1.5"
+        className="sticky top-[var(--page-header-h,3rem)] z-10 flex w-full flex-wrap items-center gap-0.5 rounded-none border-b bg-field px-2 py-1.5"
       >
         <Tool
           icon={Heading2}
