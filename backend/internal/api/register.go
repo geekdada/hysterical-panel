@@ -67,7 +67,7 @@ func (h *Handlers) register(e *core.RequestEvent) error {
 	if err := e.BindBody(&in); err != nil {
 		return apis.NewBadRequestError("invalid body", err)
 	}
-	email := strings.TrimSpace(in.Email)
+	email := normalizeEmail(in.Email)
 	if email == "" || in.Password == "" {
 		return apis.NewBadRequestError("email and password are required", nil)
 	}
