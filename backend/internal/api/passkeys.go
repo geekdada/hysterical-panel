@@ -199,20 +199,6 @@ func (h *Handlers) passkeyLoginFinish(e *core.RequestEvent) error {
 	return apis.RecordAuthResponse(e, panelUser.record, "passkey", nil)
 }
 
-func (h *Handlers) rejectPasswordForPasskeyUser(e *core.RecordAuthRequestEvent) error {
-	if !h.passkeysEnabled() || e.AuthMethod != core.MFAMethodPassword {
-		return nil
-	}
-	records, err := h.passkeyCredentialRecordsForUser(e.Record.Id)
-	if err != nil {
-		return apis.NewBadRequestError("failed to read passkeys", err)
-	}
-	if len(records) == 0 {
-		return nil
-	}
-	return apis.NewForbiddenError("password login is disabled for accounts with passkeys", nil)
-}
-
 func (h *Handlers) passkeyRegistrationOptions(e *core.RequestEvent) error {
 	if err := h.requirePasskeys(); err != nil {
 		return err
@@ -479,32 +465,45 @@ func (h *Handlers) createPasskeySession(kind, userID, scope string, session *web
 }
 
 func (h *Handlers) consumePasskeySession(challengeID, kind, scope string) (*webauthn.SessionData, error) {
-	challengeID = strings.TrimSpace(challengeID)
+	record, session, err := h.takePasskeySession(challengeID, kind)
+	if err != nil {
+		return nil, err
+	}
+	if record.GetString("scope") != scope {
+		return nil, invalidPasskeyChallenge(nil)
+	}
+	return session, nil
+}
+
+// takePasskeySession deletes the challenge whatever the outcome, so every
+// challenge is single-use. Callers check the returned record's user and scope.
+func (h *Handlers) takePasskeySession(challengeID, kind string) (*core.Record, *webauthn.SessionData, error) {
 	record, err := h.app.FindFirstRecordByFilter(
 		"passkey_sessions",
 		"challenge_id = {:challenge} && kind = {:kind}",
-		dbx.Params{"challenge": challengeID, "kind": kind},
+		dbx.Params{"challenge": strings.TrimSpace(challengeID), "kind": kind},
 	)
 	if err != nil {
-		return nil, apis.NewBadRequestError("invalid or expired passkey challenge", err)
+		return nil, nil, invalidPasskeyChallenge(err)
 	}
 	defer func() {
 		_ = h.app.Delete(record)
 	}()
 	if !record.GetDateTime("consumed_at").IsZero() {
-		return nil, apis.NewBadRequestError("invalid or expired passkey challenge", nil)
-	}
-	if record.GetString("scope") != scope {
-		return nil, apis.NewBadRequestError("invalid or expired passkey challenge", nil)
+		return nil, nil, invalidPasskeyChallenge(nil)
 	}
 	if expiresAt := record.GetDateTime("expires_at").Time(); !expiresAt.IsZero() && time.Now().UTC().After(expiresAt) {
-		return nil, apis.NewBadRequestError("invalid or expired passkey challenge", nil)
+		return nil, nil, invalidPasskeyChallenge(nil)
 	}
 	var session webauthn.SessionData
 	if err := record.UnmarshalJSONField("session_data", &session); err != nil {
-		return nil, apis.NewBadRequestError("invalid passkey challenge", err)
+		return nil, nil, apis.NewBadRequestError("invalid passkey challenge", err)
 	}
-	return &session, nil
+	return record, &session, nil
+}
+
+func invalidPasskeyChallenge(err error) error {
+	return apis.NewBadRequestError("invalid or expired passkey challenge", err)
 }
 
 func (h *Handlers) deleteExpiredPasskeySessions() {
@@ -553,6 +552,28 @@ func (h *Handlers) webAuthnUserForRecord(u *core.Record) (*webAuthnUser, error) 
 	if err != nil {
 		return nil, err
 	}
+	return webAuthnUserFromRecords(u, records)
+}
+
+// confirmablePasskeyUser holds only the Passkeys registered for the current RP
+// ID. Passkeys from an earlier RP ID can no longer assert, so they must not
+// make password login wait for a Passkey Confirmation.
+func (h *Handlers) confirmablePasskeyUser(u *core.Record) (*webAuthnUser, error) {
+	records, err := h.app.FindRecordsByFilter(
+		"passkey_credentials",
+		"user = {:user} && rp_id = {:rp}",
+		"-created",
+		0,
+		0,
+		dbx.Params{"user": u.Id, "rp": h.passkeys.Config.RPID},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return webAuthnUserFromRecords(u, records)
+}
+
+func webAuthnUserFromRecords(u *core.Record, records []*core.Record) (*webAuthnUser, error) {
 	credentials := make([]webauthn.Credential, 0, len(records))
 	for _, record := range records {
 		credential, err := credentialFromRecord(record)

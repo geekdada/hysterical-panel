@@ -137,8 +137,12 @@ A Connected App a User has approved, with the scopes approved. The panel remembe
 _Avoid_: connection, linked app, OAuth link (that is a panel login link), session
 
 **Passkey**:
-A WebAuthn credential for panel login, offered alongside password rather than replacing it. Distinct from Auth String and from Node Client Auth.
+A WebAuthn credential for panel login. It signs a User in on its own; for a User who has Passkeys, password login also requires a Passkey Confirmation. Distinct from Auth String and from Node Client Auth.
 _Avoid_: security key (as the only name), biometric login, 2FA, MFA, WebAuthn (as the user-facing noun)
+
+**Passkey Confirmation**:
+The step after a correct password where a User who has Passkeys must use one of their own Passkeys before panel login completes. Only password login asks for it; email code and OAuth2 login do not. Only Passkeys registered for the panel's current address count. When passkeys are turned off for the deployment, password login no longer asks for it.
+_Avoid_: verification (that is email verification), 2FA, MFA, second factor
 
 **Recent Connection**:
 A remembered client IP (no port) on a User from successful Node Client Auth. Capped and distinct from a full session log; ASN/country are enrichment at read time, not stored facts.

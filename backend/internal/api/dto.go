@@ -516,6 +516,17 @@ type PasskeyFinishRequest struct {
 	Name        *string        `json:"name,omitempty"`
 }
 
+// PasskeyConfirmationRequired is the 401 body PocketBase's
+// auth-with-password returns for a correct password when the User has
+// Passkeys. It keeps PocketBase's error shape and adds the challenge for
+// POST /passkeys/confirmation/finish.
+type PasskeyConfirmationRequired struct {
+	Status              int                    `json:"status"`
+	Message             string                 `json:"message"`
+	Data                map[string]any         `json:"data"`
+	PasskeyConfirmation PasskeyOptionsResponse `json:"passkey_confirmation"`
+}
+
 // PasswordChangeRequest sets a new panel password for the signed-in User.
 type PasswordChangeRequest struct {
 	Password        string `json:"password"`

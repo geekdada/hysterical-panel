@@ -8,6 +8,7 @@ import { ensureSessionFresh, wrapFetchWithSession } from "./session";
 import { fetchPanelConfig, resolveApiBaseUrl } from "./panel-config";
 import { localizeApiError } from "~/lib/api-error";
 import * as m from "~/paraglide/messages.js";
+import type { components } from "./schema";
 import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
@@ -134,7 +135,32 @@ export function consumeFreshPasswordLogin(userId: string): boolean {
   return true;
 }
 
-export async function login(email: string, password: string): Promise<AuthUser> {
+/** A correct password for an account with passkeys, waiting for a Passkey Confirmation. */
+export interface PasskeyConfirmation {
+  challengeId: string;
+  options: PublicKeyCredentialRequestOptionsJSON;
+}
+
+export type PasswordLoginResult =
+  | { status: "signed-in"; user: AuthUser }
+  | { status: "passkey-confirmation"; confirmation: PasskeyConfirmation };
+
+/** The confirmation challenge is used up; the user must enter the password again. */
+export class PasskeyConfirmationEndedError extends Error {}
+
+type PasskeyConfirmationRequired = components["schemas"]["PasskeyConfirmationRequired"];
+
+function readPasskeyConfirmation(status: number, body: unknown): PasskeyConfirmation | null {
+  if (status !== 401) return null;
+  const challenge = (body as Partial<PasskeyConfirmationRequired>).passkey_confirmation;
+  if (!challenge?.challenge_id || !challenge.options) return null;
+  return {
+    challengeId: challenge.challenge_id,
+    options: challenge.options as unknown as PublicKeyCredentialRequestOptionsJSON,
+  };
+}
+
+export async function login(email: string, password: string): Promise<PasswordLoginResult> {
   const base = await resolveAuthBase();
   const res = await fetch(`${base}/api/collections/users/auth-with-password`, {
     method: "POST",
@@ -143,6 +169,8 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   });
 
   const body = await res.json().catch(() => ({}));
+  const confirmation = readPasskeyConfirmation(res.status, body);
+  if (confirmation) return { status: "passkey-confirmation", confirmation };
   if (!res.ok) {
     throw new Error(
       localizeApiError(body.message || m.error_auth_failed({ status: String(res.status) }))
@@ -152,7 +180,28 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   const data = body as AuthResponse;
   const user = storeAuthResponse(data);
   markFreshPasswordLogin(user.id);
-  return user;
+  return { status: "signed-in", user };
+}
+
+/**
+ * Finishes a password sign-in with one of the account's passkeys. A cancelled
+ * browser prompt can be retried with the same challenge; any server rejection
+ * uses the challenge up and throws PasskeyConfirmationEndedError.
+ */
+export async function confirmPasswordLogin(confirmation: PasskeyConfirmation): Promise<AuthUser> {
+  const { startAuthentication } = await import("@simplewebauthn/browser");
+  const credential = await startAuthentication({ optionsJSON: confirmation.options });
+  let auth: AuthResponse;
+  try {
+    auth = await apiFetch<AuthResponse>("/api/panel/passkeys/confirmation/finish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ challenge_id: confirmation.challengeId, credential }),
+    });
+  } catch (error) {
+    throw new PasskeyConfirmationEndedError(error instanceof Error ? error.message : String(error));
+  }
+  return storeAuthResponse(auth);
 }
 
 export interface RegisterResult {

@@ -67,6 +67,7 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 		"OAuthLink":                         OAuthLink{},
 		"PasskeyOptionsResponse":            PasskeyOptionsResponse{},
 		"PasskeyFinishRequest":              PasskeyFinishRequest{},
+		"PasskeyConfirmationRequired":       PasskeyConfirmationRequired{},
 		"PasswordChangeRequest":             PasswordChangeRequest{},
 		"PanelAuthResponse":                 PanelAuthResponse{},
 		"PanelTrafficResponse":              PanelTrafficResponse{},
@@ -1044,6 +1045,32 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 			op := &openapi3.Operation{
 				OperationID: "passkeyLoginFinish",
 				Summary:     "Finish passkey login",
+				Tags:        []string{"passkeys"},
+				RequestBody: &openapi3.RequestBodyRef{
+					Value: openapi3.NewRequestBody().
+						WithRequired(true).
+						WithJSONSchemaRef(ref("PasskeyFinishRequest")),
+				},
+				Responses: openapi3.NewResponses(openapi3.WithStatus(200, &openapi3.ResponseRef{
+					Value: &openapi3.Response{
+						Description: ptr("PocketBase auth response"),
+						Content:     content(ref("PanelAuthResponse")),
+					},
+				})),
+			}
+			op.Responses.Set("400", badRequest)
+			op.Responses.Set("403", forbidden)
+			op.Security = &openapi3.SecurityRequirements{}
+			return op
+		}(),
+	})
+
+	t.Paths.Set("/api/panel/passkeys/confirmation/finish", &openapi3.PathItem{
+		Post: func() *openapi3.Operation {
+			op := &openapi3.Operation{
+				OperationID: "passkeyConfirmationFinish",
+				Summary:     "Finish a password sign-in with a Passkey Confirmation",
+				Description: "Takes the challenge from a PasskeyConfirmationRequired response. The challenge is single-use; any failure requires signing in with the password again.",
 				Tags:        []string{"passkeys"},
 				RequestBody: &openapi3.RequestBodyRef{
 					Value: openapi3.NewRequestBody().

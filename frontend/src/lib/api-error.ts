@@ -7,7 +7,6 @@ const API_ERROR_MAP: Record<string, () => string> = {
   "invalid auth": () => m.error_invalid_auth(),
   "passkeys are not configured": () => m.error_passkeys_not_configured(),
   "passkey authentication failed": () => m.error_passkey_auth_failed(),
-  "password login is disabled for accounts with passkeys": () => m.error_password_login_disabled(),
   "active account required": () => m.error_active_account_required(),
   "password is required": () => m.settings_password_required(),
   "passwords do not match": () => m.settings_password_mismatch(),
