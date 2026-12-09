@@ -97,7 +97,7 @@ func (h *Handlers) onlineDevicesForUser(userID string) (*int64, error) {
 // newUserParams carries resolved field values for a new users record. Callers
 // resolve their own inputs (client-supplied vs system-generated) and any
 // role/status validation first; this helper only builds the record with the
-// shared defaults (trimmed email, zeroed usage counters). The record is
+// shared defaults (normalized email, zeroed usage counters). The record is
 // returned unsaved so callers keep their own Save error message and side effects.
 type newUserParams struct {
 	Email    string
@@ -107,13 +107,17 @@ type newUserParams struct {
 	Verified bool
 }
 
+func normalizeEmail(raw string) string {
+	return strings.ToLower(strings.TrimSpace(raw))
+}
+
 func (h *Handlers) newUserRecord(p newUserParams) (*core.Record, error) {
 	coll, err := h.app.FindCollectionByNameOrId("users")
 	if err != nil {
 		return nil, err
 	}
 	u := core.NewRecord(coll)
-	u.SetEmail(strings.TrimSpace(p.Email))
+	u.SetEmail(normalizeEmail(p.Email))
 	u.SetPassword(p.Password)
 	u.SetVerified(p.Verified)
 	u.Set("role", p.Role)
@@ -146,7 +150,7 @@ func (h *Handlers) createUser(e *core.RequestEvent) error {
 	}
 	email := ""
 	if in.Email != nil {
-		email = strings.TrimSpace(*in.Email)
+		email = normalizeEmail(*in.Email)
 	}
 	if email == "" {
 		return apis.NewBadRequestError("email is required", nil)
@@ -220,7 +224,7 @@ func (h *Handlers) updateUser(e *core.RequestEvent) error {
 		return apis.NewBadRequestError("failed to load auth string", err)
 	}
 	if in.Email != nil {
-		u.SetEmail(*in.Email)
+		u.SetEmail(normalizeEmail(*in.Email))
 	}
 	if in.Password != nil && *in.Password != "" {
 		u.SetPassword(*in.Password)

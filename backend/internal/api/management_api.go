@@ -80,7 +80,7 @@ func (h *Handlers) requireMgmtToken() *hook.Handler[*core.RequestEvent] {
 func (h *Handlers) mgmtGetUser(e *core.RequestEvent) error {
 	query := e.Request.URL.Query()
 	id := strings.TrimSpace(query.Get("id"))
-	email := strings.TrimSpace(query.Get("email"))
+	email := normalizeEmail(query.Get("email"))
 	authString := strings.TrimSpace(query.Get("auth_string"))
 	if countNonEmpty(id, email, authString) > 1 {
 		return apis.NewBadRequestError("provide only one of id, email or auth_string", nil)
@@ -125,7 +125,7 @@ func (h *Handlers) mgmtCreateUser(e *core.RequestEvent) error {
 	if err := e.BindBody(&in); err != nil {
 		return apis.NewBadRequestError("invalid body", err)
 	}
-	email := strings.TrimSpace(in.Email)
+	email := normalizeEmail(in.Email)
 	if email == "" {
 		return apis.NewBadRequestError("email is required", nil)
 	}

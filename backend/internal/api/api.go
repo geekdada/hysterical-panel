@@ -59,6 +59,7 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 	h.bindOIDCGrantRevocation()
 	h.bindOAuth2LoginOnly()
 	h.bindOTPLoginGate()
+	h.bindUserEmailNormalization()
 	h.bindUserCreateAuthString()
 	h.bindOIDCSessionAuthTimes()
 	h.bindLoginTracking()
