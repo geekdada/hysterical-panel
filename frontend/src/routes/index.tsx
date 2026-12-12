@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   getCoreRowModel,
@@ -17,7 +17,6 @@ import {
   dashboardTrafficQueryOptions,
   alertSummaryQueryOptions,
   queryErrorMessage,
-  toTrafficRangeQuery,
   userStatsQueryOptions,
   type TrafficRangeQuery,
 } from "~/api/queries";
@@ -28,6 +27,7 @@ import {
   ErrorAlert,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   SortableTh,
   TableSkeleton,
@@ -36,16 +36,25 @@ import {
   Th,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
-import { formatBytes, formatBytesPerSecond, relTime, relTimeFromISO } from "~/lib/format";
+import { SpeedSparkline } from "~/components/speed-sparkline";
+import {
+  formatBytes,
+  formatBytesParts,
+  formatBytesPerSecond,
+  formatBytesPerSecondParts,
+  formatLocaleDateTime,
+  type FormattedByteParts,
+} from "~/lib/format";
+import { useAnimatedNumber } from "~/lib/use-animated-number";
+import { useSpeedHistory } from "~/lib/use-speed-history";
 import {
   defaultLocalTrafficRange,
-  type LocalDateRange,
+  toTrafficRangeQuery,
   type TrafficRangeShortcut,
   trafficShortcutRange,
 } from "~/lib/traffic-range";
 import { FALLBACK_TIME_ZONE } from "~/lib/timezone";
 import { useActiveTimeZone } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import { parseDashboardSearch } from "~/lib/dashboard-search";
 import {
   defaultUsersListSearch,
@@ -130,12 +139,8 @@ function DashboardPage() {
   const isAdmin = auth?.user.role === "admin";
   const tz = useActiveTimeZone();
   const [trafficPeriod, setTrafficPeriod] = useState<TrafficPeriod>("today");
-  const [nodeTrafficRange, setNodeTrafficRange] = useState<LocalDateRange>(() =>
-    defaultLocalTrafficRange(tz)
-  );
-  const now = useHydratedNow();
 
-  const nodeTrafficQuery = toTrafficRangeQuery(nodeTrafficRange, tz);
+  const nodeTrafficQuery = dashboardNodeTrafficRangeQuery(tz);
   const trafficRangeQuery = dashboardTrafficRangeQuery(trafficPeriod, tz);
   const nodesQuery = useQuery(dashboardNodesQueryOptions());
   const userStatsQuery = useQuery(userStatsQueryOptions());
@@ -146,25 +151,6 @@ function DashboardPage() {
   });
   const nodeTrafficSummaryQuery = useQuery(dashboardNodeTrafficQueryOptions(nodeTrafficQuery));
   const alertSummaryQuery = useQuery(alertSummaryQueryOptions());
-
-  // Keep the local "today" range current and re-seed it when the timezone
-  // preference changes. The hydration-safe relative-time clock updates separately.
-  useEffect(() => {
-    const updateToday = () => {
-      const today = defaultLocalTrafficRange(tz);
-      setNodeTrafficRange((current) =>
-        current && current.start.compare(today.start) === 0 && current.end.compare(today.end) === 0
-          ? current
-          : today
-      );
-    };
-
-    updateToday();
-    const id = setInterval(() => {
-      updateToday();
-    }, 5_000);
-    return () => clearInterval(id);
-  }, [tz]);
 
   const nodes = nodesQuery.data ?? [];
   const userStats = userStatsQuery.data ?? null;
@@ -219,6 +205,19 @@ function DashboardPage() {
   const hasCriticalAlerts = (alertSummaryQuery.data?.critical ?? 0) > 0;
   const totalTx = panelTraffic?.total?.tx ?? 0;
   const totalRx = panelTraffic?.total?.rx ?? 0;
+  const totalTxSpeed = enabledNodes.reduce((sum, n) => sum + (n.current_tx_speed ?? 0), 0);
+  const totalRxSpeed = enabledNodes.reduce((sum, n) => sum + (n.current_rx_speed ?? 0), 0);
+  const speedSamples = useSpeedHistory({
+    enabled: !nodesLoading && !nodesError,
+    rx: totalRxSpeed,
+    tx: totalTxSpeed,
+    updatedAt: nodesQuery.dataUpdatedAt,
+  });
+  const displayTxSpeed = Math.round(useAnimatedNumber(totalTxSpeed));
+  const displayRxSpeed = Math.round(useAnimatedNumber(totalRxSpeed));
+  const txSpeedParts = formatBytesPerSecondParts(displayTxSpeed);
+  const rxSpeedParts = formatBytesPerSecondParts(displayRxSpeed);
+  const totalTrafficParts = formatBytesParts(totalTx + totalRx);
 
   return (
     <PageShell
@@ -228,9 +227,9 @@ function DashboardPage() {
           {updatedAt !== null && (
             <span
               className="hidden tabular-nums sm:inline"
-              title={new Date(updatedAt).toLocaleString(undefined, { timeZone: tz })}
+              title={formatLocaleDateTime(updatedAt, undefined, tz)}
             >
-              {m.common_updated({ time: relTime(updatedAt, now) })}
+              <RelativeTime ms={updatedAt} format={(time) => m.common_updated({ time })} />
             </span>
           )}
           <span className="hidden h-3.5 w-px bg-border sm:block" />
@@ -260,7 +259,7 @@ function DashboardPage() {
       ) : null}
 
       {/* Summary rail: one connected strip, not free-floating metric cards. */}
-      <div className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border bg-surface sm:flex-row sm:divide-x sm:divide-y-0">
+      <div className="grid grid-cols-1 auto-rows-fr overflow-hidden rounded-lg border border-border bg-surface sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={m.nav_nodes()}
           loading={nodesLoading}
@@ -276,6 +275,7 @@ function DashboardPage() {
           }
         />
         <Stat
+          className="border-t border-border sm:border-t-0 sm:border-l"
           label={m.nav_users_label()}
           loading={usersLoading}
           value={usersError ? "—" : (userStats?.total ?? 0)}
@@ -285,10 +285,45 @@ function DashboardPage() {
           {usersError ? <span className="text-danger">{m.common_unavailable()}</span> : null}
         </Stat>
         <Stat
+          className="border-t border-border lg:border-t-0 lg:border-l"
+          label={m.dashboard_live_speed()}
+          loading={nodesLoading}
+          wideSkeleton
+          valueClassName="flex w-full flex-wrap items-baseline gap-x-3.5 gap-y-0.5 pr-[34%]"
+          value={
+            nodesError ? (
+              "—"
+            ) : (
+              <>
+                <span className="inline-flex items-baseline whitespace-nowrap">
+                  <span className="mr-1 font-mono text-xs font-normal text-muted">↑</span>
+                  <FormattedMetric parts={txSpeedParts} />
+                </span>
+                <span className="inline-flex items-baseline whitespace-nowrap">
+                  <span className="mr-1 font-mono text-xs font-normal text-accent">↓</span>
+                  <FormattedMetric parts={rxSpeedParts} />
+                </span>
+              </>
+            )
+          }
+          overlay={
+            !nodesLoading && !nodesError ? (
+              <SpeedSparkline
+                samples={speedSamples}
+                className="absolute right-0 bottom-0 h-14 w-1/3"
+              />
+            ) : null
+          }
+        >
+          {nodesError ? <span className="text-danger">{m.common_unavailable()}</span> : null}
+        </Stat>
+        <Stat
+          className="border-t border-border sm:border-l lg:border-t-0"
           label={m.nav_traffic()}
           loading={trafficLoading}
+          wideSkeleton
           refreshing={trafficQuery.isPlaceholderData}
-          value={trafficError ? "—" : formatBytes(totalTx + totalRx)}
+          value={trafficError ? "—" : <FormattedMetric parts={totalTrafficParts} />}
           headerAction={<TrafficPeriodToggle value={trafficPeriod} onChange={setTrafficPeriod} />}
         >
           {trafficError ? (
@@ -318,7 +353,6 @@ function DashboardPage() {
         ) : nodes.length > 0 ? (
           <NodesTable
             nodes={nodes}
-            now={now}
             sort={sort}
             todayTrafficByNode={nodeTrafficById}
             todayTrafficLoading={nodeTrafficLoading}
@@ -381,22 +415,39 @@ function TrafficPeriodToggle({
   );
 }
 
+function FormattedMetric({ parts }: { parts: FormattedByteParts }) {
+  return (
+    <>
+      {parts.value}
+      <span className="ml-1 font-mono text-xs font-normal text-muted">{parts.unit}</span>
+    </>
+  );
+}
+
 function Stat({
+  className,
   label,
   value,
+  valueClassName,
   loading,
+  wideSkeleton = false,
   refreshing = false,
   children,
   headerAction,
+  overlay,
   href,
   linkSearch,
 }: {
+  className?: string;
   label: string;
   value: ReactNode;
+  valueClassName?: string;
   loading: boolean;
+  wideSkeleton?: boolean;
   refreshing?: boolean;
   children?: ReactNode;
   headerAction?: ReactNode;
+  overlay?: ReactNode;
   href?: string;
   linkSearch?: UsersListSearch;
 }) {
@@ -404,7 +455,7 @@ function Stat({
     <div className="text-[11px] font-medium uppercase tracking-wider text-muted">{label}</div>
   );
   const body = loading ? (
-    <StatSkeleton wide={label === m.nav_traffic()} withDetail={Boolean(children)} />
+    <StatSkeleton wide={wideSkeleton} withDetail={Boolean(children)} />
   ) : (
     <div
       className={cn(
@@ -413,7 +464,14 @@ function Stat({
       )}
     >
       <div className="mt-0.5 flex items-baseline gap-2">
-        <span className="whitespace-nowrap text-xl font-semibold tabular-nums">{value}</span>
+        <span
+          className={cn(
+            "text-xl font-semibold tabular-nums",
+            valueClassName ?? "whitespace-nowrap"
+          )}
+        >
+          {value}
+        </span>
       </div>
       {children && (
         <div className="mt-1 whitespace-nowrap text-xs tabular-nums text-muted">{children}</div>
@@ -427,7 +485,10 @@ function Stat({
       <Link
         to={href}
         search={linkSearch}
-        className="group relative flex-1 px-4 py-3 transition-colors duration-150 hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+        className={cn(
+          "group relative bg-surface px-4 py-3 transition-colors duration-150 hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
+          className
+        )}
       >
         <ChevronRight
           className="absolute top-3 right-4 size-4 text-muted transition-[color,transform] duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-foreground"
@@ -440,10 +501,13 @@ function Stat({
   }
 
   return (
-    <div className="relative flex-1 px-4 py-3">
+    <div className={cn("relative overflow-hidden bg-surface px-4 py-3", className)}>
+      {overlay}
       {headerAction ? <div className="absolute top-3 right-4 z-10">{headerAction}</div> : null}
-      {header}
-      {body}
+      <div className="relative z-10">
+        {header}
+        {body}
+      </div>
     </div>
   );
 }
@@ -472,14 +536,12 @@ function StatSkeleton({ wide, withDetail }: { wide: boolean; withDetail: boolean
 
 function NodesTable({
   nodes,
-  now,
   sort,
   todayTrafficByNode,
   todayTrafficLoading,
   todayTrafficUnavailable,
 }: {
   nodes: Node[];
-  now: number | null;
   sort: string;
   todayTrafficByNode: Map<string, NodeTodayTraffic>;
   todayTrafficLoading: boolean;
@@ -619,9 +681,11 @@ function NodesTable({
                   <span className="text-muted">↓</span> {formatBytesPerSecond(rxSpeed)}
                 </Td>
                 <Td className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-muted">
-                  {node.last_polled_at
-                    ? relTimeFromISO(node.last_polled_at, now)
-                    : m.common_em_dash()}
+                  {node.last_polled_at ? (
+                    <RelativeTime iso={node.last_polled_at} />
+                  ) : (
+                    m.common_em_dash()
+                  )}
                 </Td>
                 <Td className="text-right">
                   <NodeState enabled={enabled} health={health} lastError={node.last_error} />

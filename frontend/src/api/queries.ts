@@ -5,22 +5,21 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { fetchLoginMethods } from "./auth";
+import { fetchLoginMethods, listPasskeys } from "./auth";
 import { apiClient } from "./client";
 import { writeAuthCookie } from "./cookie";
 import { fetchPanelConfig } from "./panel-config";
+import { REFRESH_MS } from "./query-provider";
 import {
+  broadcastSessionEvent,
+  clearSessionRecoveryFailed,
   getSessionRecoveryFailed,
   isSessionAuthError,
   shouldSuppressSessionError,
 } from "./session";
 import type { components } from "./schema";
 import type { OpenAPI3 } from "openapi-typescript";
-import {
-  granularityForLocalRange,
-  localRangeToUtcQuery,
-  type LocalDateRange,
-} from "~/lib/traffic-range";
+import type { TrafficRangeQuery } from "~/lib/traffic-range";
 import { localizeApiError } from "~/lib/api-error";
 import * as m from "~/paraglide/messages.js";
 import type {
@@ -171,7 +170,7 @@ export type {
   AutomaticEmailDetail,
 };
 
-export const REFRESH_MS = 20_000;
+export { REFRESH_MS };
 
 export class PanelApiError extends Error {
   constructor(
@@ -183,11 +182,7 @@ export class PanelApiError extends Error {
   }
 }
 
-export type TrafficRangeQuery = {
-  from: string;
-  granularity: ReturnType<typeof granularityForLocalRange>;
-  to: string;
-};
+export type { TrafficRangeQuery };
 
 export type NodeOverviewData = {
   node: Node | null;
@@ -218,15 +213,6 @@ export type { UserListResponse, UserStatsResponse };
 export const queryKeys = {
   all: ["panel"] as const,
   analyticsBase: () => [...queryKeys.all, "analytics"] as const,
-  analyticsNodeTraffic: (period: string, range: TrafficRangeQuery | null) =>
-    [
-      ...queryKeys.analyticsBase(),
-      "nodes",
-      "traffic",
-      period,
-      range?.from ?? "",
-      range?.to ?? "",
-    ] as const,
   analyticsOverview: (range: TrafficRangeQuery | null) =>
     [
       ...queryKeys.analyticsBase(),
@@ -329,30 +315,10 @@ export const queryKeys = {
     ] as const,
 };
 
-export function canQueryPanelApi(): boolean {
-  // Loaders may prefill SSR data; component-only queries stay browser-only until converted.
-  return typeof window !== "undefined";
-}
-
-export function toTrafficRangeQuery(range: LocalDateRange, tz: string): TrafficRangeQuery {
-  const { from, to } = localRangeToUtcQuery(range, tz);
-  return {
-    from,
-    granularity: granularityForLocalRange(range),
-    to,
-  };
-}
-
-export async function fetchPanelConfigQuery(): Promise<PanelConfig> {
-  return fetchPanelConfig();
-}
-
 export function panelConfigQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.config(),
-    queryFn: fetchPanelConfigQuery,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
+    queryFn: fetchPanelConfig,
   });
 }
 
@@ -360,8 +326,6 @@ export function loginMethodsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.loginMethods(),
     queryFn: fetchLoginMethods,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -369,6 +333,13 @@ export function oauthProvidersQueryOptions() {
   return queryOptions({
     ...loginMethodsQueryOptions(),
     select: (methods) => methods.oauthProviders,
+  });
+}
+
+export function userPasskeysQueryOptions(userId: string) {
+  return queryOptions({
+    queryKey: queryKeys.userPasskeys(userId),
+    queryFn: () => listPasskeys(userId),
   });
 }
 
@@ -391,7 +362,6 @@ export function userOAuthLinksQueryOptions(userId: string) {
   return queryOptions({
     queryKey: queryKeys.userOAuthLinks(userId),
     queryFn: () => fetchUserOAuthLinks(userId),
-    enabled: canQueryPanelApi(),
   });
 }
 
@@ -403,8 +373,6 @@ export function dashboardNodesQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.dashboardNodes(),
     queryFn: fetchDashboardNodes,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -423,8 +391,6 @@ export function dashboardNodeTrafficQueryOptions(range: TrafficRangeQuery) {
   return queryOptions({
     queryKey: queryKeys.dashboardNodeTraffic(range),
     queryFn: () => fetchDashboardNodeTraffic(range),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -452,8 +418,6 @@ export function userStatsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.userStats(),
     queryFn: fetchUserStats,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -462,8 +426,6 @@ export function usersListQueryOptions(query: UsersListQuery) {
   return queryOptions({
     queryKey: queryKeys.usersList(query),
     queryFn: () => fetchUsersList(query),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -506,8 +468,6 @@ export function subscriptionTypesQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.subscriptionTypes(),
     queryFn: fetchSubscriptionTypes,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -542,8 +502,6 @@ export function userSubscriptionsQueryOptions(id: string) {
   return queryOptions({
     queryKey: queryKeys.userSubscriptions(id),
     queryFn: () => fetchUserSubscriptions(id),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -620,6 +578,8 @@ export async function changeOwnPassword(
   );
   if (!auth.token) throw new Error(m.error_password_change());
   writeAuthCookie(auth.token, auth.record);
+  clearSessionRecoveryFailed();
+  broadcastSessionEvent({ type: "refreshed", userId: id });
 }
 
 export function fetchDashboardTraffic(range: TrafficRangeQuery): Promise<PanelTraffic | null> {
@@ -634,8 +594,6 @@ export function dashboardTrafficQueryOptions(range: TrafficRangeQuery) {
   return queryOptions({
     queryKey: queryKeys.dashboardTraffic(range),
     queryFn: () => fetchDashboardTraffic(range),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -644,8 +602,6 @@ export function analyticsOverviewQueryOptions(range: TrafficRangeQuery) {
   return queryOptions({
     queryKey: queryKeys.analyticsOverview(range),
     queryFn: () => fetchAnalyticsOverview(range),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -682,8 +638,6 @@ export function databaseStatsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.databaseStats(),
     queryFn: fetchDatabaseStats,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -735,8 +689,6 @@ export function nodeOverviewQueryOptions(nodeId: string, range: TrafficRangeQuer
   return queryOptions({
     queryKey: queryKeys.nodeOverview(nodeId, range),
     queryFn: () => fetchNodeOverview(nodeId, range),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -780,8 +732,6 @@ export function userOverviewQueryOptions(userId: string, range: TrafficRangeQuer
   return queryOptions({
     queryKey: queryKeys.userOverview(userId, range),
     queryFn: () => fetchUserOverview(userId, range),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -795,8 +745,6 @@ export function nodeCurrentSpeedQueryOptions(nodeId: string) {
           params: { path: { id: nodeId } },
         })
       ),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -810,8 +758,6 @@ export function userCurrentSpeedQueryOptions(userId: string) {
           params: { path: { id: userId } },
         })
       ),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -900,7 +846,7 @@ export function managementApiSpecQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.managementApiSpec(),
     queryFn: fetchManagementApiSpec,
-    enabled: canQueryPanelApi(),
+    staleTime: Infinity,
   });
 }
 
@@ -908,8 +854,6 @@ export function settingsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.settings(),
     queryFn: fetchSettings,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -940,8 +884,6 @@ export function invitationsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.invitations(),
     queryFn: fetchInvitations,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -971,6 +913,13 @@ export function fetchIgnoredConnectionIPs(): Promise<IgnoredConnectionIP[]> {
   );
 }
 
+export function ignoredConnectionIPsQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.ignoredConnectionIPs(),
+    queryFn: fetchIgnoredConnectionIPs,
+  });
+}
+
 export function createIgnoredConnectionIP(
   body: IgnoredConnectionIPCreateRequest
 ): Promise<IgnoredConnectionIP> {
@@ -998,11 +947,25 @@ export function fetchResourceLinks(): Promise<ResourceLink[]> {
   );
 }
 
+export function resourceLinksQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.resourceLinks(),
+    queryFn: fetchResourceLinks,
+  });
+}
+
 export function fetchManagedResourceLinks(): Promise<ManagedResourceLink[]> {
   return apiRequest<ManagedResourceLink[]>(
     apiClient.GET("/api/panel/resource-links/manage"),
     m.error_resource_links_load()
   );
+}
+
+export function managedResourceLinksQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.managedResourceLinks(),
+    queryFn: fetchManagedResourceLinks,
+  });
 }
 
 export function createResourceLink(body: ResourceLinkCreateRequest): Promise<ManagedResourceLink> {
@@ -1059,8 +1022,6 @@ export function pinnedAnnouncementsQueryOptions() {
         apiClient.GET("/api/panel/announcements/pinned"),
         m.error_announcements_load()
       ),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1072,8 +1033,6 @@ export function announcementPageQueryOptions(page: number) {
         apiClient.GET("/api/panel/announcements", { params: { query: { page } } }),
         m.error_announcements_load()
       ),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     placeholderData: keepPreviousData,
   });
 }
@@ -1086,8 +1045,6 @@ export function announcementQueryOptions(id: string) {
         apiClient.GET("/api/panel/announcements/{id}", { params: { path: { id } } }),
         m.error_announcement_load()
       ),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1130,8 +1087,6 @@ export function managedAnnouncementsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.managedAnnouncements(),
     queryFn: fetchManagedAnnouncements,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1139,8 +1094,6 @@ export function managedAnnouncementQueryOptions(id: string) {
   return queryOptions({
     queryKey: queryKeys.managedAnnouncement(id),
     queryFn: () => fetchManagedAnnouncement(id),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1173,6 +1126,13 @@ export function fetchNotificationChannels(): Promise<NotificationChannel[]> {
     apiClient.GET("/api/panel/notification-channels"),
     m.error_notification_channels_load()
   );
+}
+
+export function notificationChannelsQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.notificationChannels(),
+    queryFn: fetchNotificationChannels,
+  });
 }
 
 export function createNotificationChannel(
@@ -1251,6 +1211,13 @@ export function fetchOIDCClients(): Promise<OIDCClient[]> {
   );
 }
 
+export function oidcClientsQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.oidcClients(),
+    queryFn: fetchOIDCClients,
+  });
+}
+
 export function createOIDCClient(body: OIDCClientCreateRequest): Promise<OIDCClientSecretResponse> {
   return apiRequest<OIDCClientSecretResponse>(
     apiClient.POST("/api/panel/oidc-clients", { body }),
@@ -1294,9 +1261,10 @@ export function oidcAuthorizationRequestQueryOptions(handle: string) {
   return queryOptions({
     queryKey: queryKeys.oidcRequest(handle),
     queryFn: () => fetchOIDCAuthorizationRequest(handle),
-    enabled: canQueryPanelApi() && handle !== "",
+    enabled: handle !== "",
     // A request is single-use. A cached view from an earlier visit could
     // offer a decision the backend no longer accepts.
+    staleTime: 0,
     gcTime: 0,
     retry: false,
   });
@@ -1336,7 +1304,6 @@ export function userOIDCGrantsQueryOptions(userId: string) {
   return queryOptions({
     queryKey: queryKeys.userOIDCGrants(userId),
     queryFn: () => fetchUserOIDCGrants(userId),
-    enabled: canQueryPanelApi(),
   });
 }
 
@@ -1398,8 +1365,6 @@ export function emailSendoutContextQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.emailSendoutContext(),
     queryFn: fetchEmailSendoutContext,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1407,8 +1372,6 @@ export function emailSendoutsQueryOptions(source?: EmailSendoutSource) {
   return queryOptions({
     queryKey: source ? queryKeys.emailSendoutsBySource(source) : queryKeys.emailSendouts(),
     queryFn: () => fetchEmailSendouts(source),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1416,8 +1379,6 @@ export function emailSendoutQueryOptions(id: string) {
   return queryOptions({
     queryKey: queryKeys.emailSendout(id),
     queryFn: () => fetchEmailSendout(id),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1425,8 +1386,6 @@ export function emailSendoutRecipientsQueryOptions(id: string, status: Recipient
   return queryOptions({
     queryKey: queryKeys.emailSendoutRecipients(id, status),
     queryFn: () => fetchEmailSendoutRecipients(id, status),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1458,10 +1417,6 @@ export function resendEmailSendout(
   );
 }
 
-export function useEmailSendouts(source?: EmailSendoutSource) {
-  return useQuery(emailSendoutsQueryOptions(source));
-}
-
 export function fetchAutomaticEmails(): Promise<AutomaticEmailsResponse> {
   return apiRequest<AutomaticEmailsResponse>(apiClient.GET("/api/panel/automatic-emails"));
 }
@@ -1476,8 +1431,6 @@ export function automaticEmailsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.automaticEmails(),
     queryFn: fetchAutomaticEmails,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1485,8 +1438,6 @@ export function automaticEmailQueryOptions(kind: AutomaticEmailKind) {
   return queryOptions({
     queryKey: queryKeys.automaticEmail(kind),
     queryFn: () => fetchAutomaticEmail(kind),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
   });
 }
 
@@ -1548,8 +1499,6 @@ export function monitorsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.monitors(),
     queryFn: fetchMonitors,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -1585,8 +1534,6 @@ export function alertsQueryOptions(query: AlertsQuery = {}) {
   return queryOptions({
     queryKey: queryKeys.alerts(query),
     queryFn: () => fetchAlerts(query),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -1599,8 +1546,6 @@ export function alertSummaryQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.alertSummary(),
     queryFn: fetchAlertSummary,
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -1617,8 +1562,6 @@ export function nodeAlertsQueryOptions(nodeId: string) {
   return queryOptions({
     queryKey: queryKeys.nodeAlerts(nodeId),
     queryFn: () => fetchNodeAlerts(nodeId),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }
@@ -1635,8 +1578,6 @@ export function userAlertsQueryOptions(userId: string) {
   return queryOptions({
     queryKey: queryKeys.userAlerts(userId),
     queryFn: () => fetchUserAlerts(userId),
-    enabled: canQueryPanelApi(),
-    staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
   });
 }

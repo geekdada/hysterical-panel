@@ -18,6 +18,7 @@ import {
   ErrorAlert,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   SelectField,
   TableSkeleton,
@@ -31,8 +32,6 @@ import {
   automaticKindLabel,
   languageLabel,
 } from "~/components/email-sendouts";
-import { relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 const LIVE_REFRESH_MS = 5000;
@@ -53,7 +52,6 @@ export const Route = createFileRoute("/settings/emails/")({
 
 function EmailSendoutsPage() {
   const { auth } = Route.useRouteContext();
-  const now = useHydratedNow();
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const contextQuery = useQuery(emailSendoutContextQueryOptions());
   const sendoutsQuery = useQuery({
@@ -106,7 +104,7 @@ function EmailSendoutsPage() {
               </thead>
               <tbody className="divide-y divide-separator">
                 {sendouts.map((sendout) => (
-                  <SendoutRow key={sendout.id} sendout={sendout} now={now} />
+                  <SendoutRow key={sendout.id} sendout={sendout} />
                 ))}
               </tbody>
             </table>
@@ -117,7 +115,7 @@ function EmailSendoutsPage() {
   );
 }
 
-function SendoutRow({ sendout, now }: { sendout: EmailSendout; now: number | null }) {
+function SendoutRow({ sendout }: { sendout: EmailSendout }) {
   const counts = sendout.counts;
   return (
     // The link's ::after overlay stretches over the positioned row, so the whole
@@ -151,7 +149,7 @@ function SendoutRow({ sendout, now }: { sendout: EmailSendout; now: number | nul
         ) : null}
       </Td>
       <Td className="whitespace-nowrap text-right text-muted">
-        {relTimeFromISO(sendout.created ?? "", now)}
+        <RelativeTime iso={sendout.created ?? ""} />
       </Td>
     </tr>
   );

@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { useForm } from "@tanstack/react-form";
 import { Button, Input, Label, TextField } from "@heroui/react";
 import { loginWithEmailCode, requestEmailCode } from "~/api/auth";
 import { localizeApiError } from "~/lib/api-error";
@@ -93,29 +92,24 @@ export function EmailCodeLoginForm({
 }) {
   const { sent } = state;
   const resendIn = useSecondsUntil(sent ? sent.sentAt + RESEND_COOLDOWN_MS : null);
-  const form = useForm({
-    defaultValues: { email: initialEmail, code: "" },
-    onSubmit: ({ value }) => {
-      if (sent) state.verifyCode(value.code);
-      else state.requestCode(value.email.trim());
-    },
-  });
+  const [email, setEmail] = useState(initialEmail);
+  const [code, setCode] = useState("");
 
   function resend() {
     if (!sent) return;
-    form.setFieldValue("code", "");
+    setCode("");
     state.requestCode(sent.email);
   }
 
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (sent) state.verifyCode(code);
+    else state.requestCode(email.trim());
+  }
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        void form.handleSubmit();
-      }}
-      className="flex flex-col gap-4"
-    >
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       {sent ? (
         <div className="flex flex-col gap-1 text-[13px]">
           <p className="text-foreground">{m.auth_email_code_sent({ email: sent.email })}</p>
@@ -132,48 +126,40 @@ export function EmailCodeLoginForm({
       )}
 
       {sent ? (
-        <form.Field key="code" name="code">
-          {(field) => (
-            <TextField
-              name="code"
-              value={field.state.value}
-              // PocketBase codes are digits only, so pasted spaces or dashes are dropped.
-              onChange={(value) => {
-                state.resetErrors();
-                field.handleChange(value.replace(/\D/g, ""));
-              }}
-              onBlur={field.handleBlur}
-              isRequired
-            >
-              <Label>{m.auth_email_code_label()}</Label>
-              <Input
-                autoFocus
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={71}
-                className="font-mono tracking-widest"
-              />
-            </TextField>
-          )}
-        </form.Field>
+        <TextField
+          key="code"
+          name="code"
+          value={code}
+          // PocketBase codes are digits only, so pasted spaces or dashes are dropped.
+          onChange={(value) => {
+            state.resetErrors();
+            setCode(value.replace(/\D/g, ""));
+          }}
+          isRequired
+        >
+          <Label>{m.auth_email_code_label()}</Label>
+          <Input
+            autoFocus
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={71}
+            className="font-mono tracking-widest"
+          />
+        </TextField>
       ) : (
-        <form.Field key="email" name="email">
-          {(field) => (
-            <TextField
-              name="email"
-              value={field.state.value}
-              onChange={(value) => {
-                state.resetErrors();
-                field.handleChange(value);
-              }}
-              onBlur={field.handleBlur}
-              isRequired
-            >
-              <Label>{m.auth_email()}</Label>
-              <Input type="email" autoComplete="username" />
-            </TextField>
-          )}
-        </form.Field>
+        <TextField
+          key="email"
+          name="email"
+          value={email}
+          onChange={(value) => {
+            state.resetErrors();
+            setEmail(value);
+          }}
+          isRequired
+        >
+          <Label>{m.auth_email()}</Label>
+          <Input type="email" autoComplete="username" />
+        </TextField>
       )}
 
       {state.error && (
@@ -201,7 +187,7 @@ export function EmailCodeLoginForm({
             className="-ml-3 text-[13px] text-muted"
             isDisabled={disabled}
             onPress={() => {
-              form.setFieldValue("code", "");
+              setCode("");
               state.changeEmail();
             }}
           >

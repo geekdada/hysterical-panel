@@ -2,9 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "@gravity-ui/icons";
 import { pinnedAnnouncementsQueryOptions, type AnnouncementSummary } from "~/api/queries";
-import { Section } from "~/components/ui";
-import { relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
+import { RelativeTime, Section } from "~/components/ui";
 import * as m from "~/paraglide/messages.js";
 
 const ROW_CLASS =
@@ -12,7 +10,6 @@ const ROW_CLASS =
 
 /** Title-and-time rows shared by the user page and the announcements list. */
 export function AnnouncementRows({ items }: { items: AnnouncementSummary[] }) {
-  const now = useHydratedNow();
   return (
     <ul className="divide-y divide-separator">
       {items.map((item) => (
@@ -26,7 +23,7 @@ export function AnnouncementRows({ items }: { items: AnnouncementSummary[] }) {
               {item.title}
             </span>
             <span className="shrink-0 tabular-nums text-muted">
-              {relTimeFromISO(item.created, now)}
+              <RelativeTime iso={item.created} />
             </span>
           </Link>
         </li>

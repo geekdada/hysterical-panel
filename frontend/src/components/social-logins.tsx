@@ -15,14 +15,13 @@ import { SettingsSectionHeader } from "~/components/settings-nav";
 import {
   DestructiveConfirmModal,
   ErrorAlert,
+  RelativeTime,
   Section,
   TableSkeleton,
   Teaching,
 } from "~/components/ui";
 import { localizeApiError } from "~/lib/api-error";
 import { cn } from "~/lib/cn";
-import { relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 // Loads a User's OAuth2 links and owns the unlink flow. The section stays
@@ -33,10 +32,9 @@ function useOAuthLinks(userId: string) {
   const [pendingLink, setPendingLink] = useState<OAuthLink | null>(null);
   const providersQuery = useQuery(oauthProvidersQueryOptions());
   const hasProviders = (providersQuery.data ?? []).length > 0;
-  const linksOptions = userOAuthLinksQueryOptions(userId);
   const linksQuery = useQuery({
-    ...linksOptions,
-    enabled: linksOptions.enabled !== false && hasProviders,
+    ...userOAuthLinksQueryOptions(userId),
+    enabled: hasProviders,
   });
   const unlinkMutation = useMutation({
     mutationFn: (linkId: string) => deleteUserOAuthLink(userId, linkId),
@@ -206,7 +204,6 @@ function LinkProviderModal({
 }
 
 function OAuthLinkList({ state, className }: { state: OAuthLinksState; className?: string }) {
-  const now = useHydratedNow();
   return (
     <ul className={cn("divide-y divide-separator", className)}>
       {state.links.map((link) => {
@@ -219,7 +216,10 @@ function OAuthLinkList({ state, className }: { state: OAuthLinksState; className
                 <span className="truncate">{state.providerLabel(link)}</span>
               </p>
               <p className="mt-0.5 text-xs text-muted">
-                {m.settings_social_logins_linked_at({ time: relTimeFromISO(link.created, now) })}
+                <RelativeTime
+                  iso={link.created}
+                  format={(time) => m.settings_social_logins_linked_at({ time })}
+                />
               </p>
             </div>
             <Button

@@ -12,6 +12,7 @@ import {
   type PasskeyConfirmation,
 } from "~/api/auth";
 import { loginMethodsQueryOptions, panelConfigQueryOptions } from "~/api/queries";
+import { getSessionRecoveryFailed } from "~/api/session";
 import { EmailCodeLoginForm, useEmailCodeLogin } from "~/components/email-code-login";
 import { OAuthProviderIcon } from "~/components/oauth-provider-icon";
 import { AuthBrandMark, AuthShell } from "~/components/ui";
@@ -32,15 +33,18 @@ export const Route = createFileRoute("/login")({
     reauth: search.reauth === true || search.reauth === "true" ? true : undefined,
   }),
   beforeLoad: ({ context, search }) => {
-    // A Connected App that asked for a fresh sign-in needs the form even
-    // when a panel session exists.
-    if (context.auth && !search.reauth) {
+    // A Connected App that asked for a fresh sign-in, or a browser whose
+    // session already failed recovery, needs the form even when a cookie exists.
+    if (context.auth && !search.reauth && !getSessionRecoveryFailed()) {
       if (search.redirect) throw redirect({ href: search.redirect });
       throw redirect({ to: "/", search: defaultDashboardSearch() });
     }
   },
   loader: async ({ context }) => {
-    await context.queryClient.ensureQueryData(panelConfigQueryOptions()).catch(() => undefined);
+    await Promise.allSettled([
+      context.queryClient.ensureQueryData(panelConfigQueryOptions()),
+      context.queryClient.ensureQueryData(loginMethodsQueryOptions()),
+    ]);
   },
   component: LoginPage,
 });

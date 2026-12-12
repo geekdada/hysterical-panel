@@ -19,9 +19,6 @@ export const Route = createFileRoute("/register")({
       throw redirect({ to: "/", search: defaultDashboardSearch() });
     }
   },
-  loader: async ({ context }) => {
-    await context.queryClient.ensureQueryData(panelConfigQueryOptions()).catch(() => undefined);
-  },
   component: RegisterPage,
 });
 

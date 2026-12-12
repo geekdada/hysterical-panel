@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
-import { useEffect, useState, type ReactNode } from "react";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { I18nProvider } from "@react-aria/i18n";
 import {
   Link,
@@ -10,13 +10,16 @@ import {
   HeadContent,
   Scripts,
   useRouter,
+  useRouterState,
 } from "@tanstack/react-router";
 import { Button, Toast } from "@heroui/react";
 import { getLocale } from "~/paraglide/runtime";
 import * as m from "~/paraglide/messages.js";
 import { localizeApiError } from "~/lib/api-error";
 import { intlLocale } from "~/lib/locale";
+import { safeRedirectPath } from "~/lib/safe-redirect";
 import {
+  clearAuth,
   consumeFreshPasswordLogin,
   isPasskeySoftError,
   listPasskeys,
@@ -28,8 +31,11 @@ import {
 import { PanelQueryDevtools } from "~/api/query-provider";
 import { panelConfigQueryOptions } from "~/api/queries";
 import {
+  clearSessionRecoveryFailed,
   ensureSessionFresh,
   getSessionRecoveryFailed,
+  msUntilRefresh,
+  subscribeSessionEvents,
   subscribeSessionRecovery,
 } from "~/api/session";
 import { readSsrTimeZone, syncTimezoneCookie } from "~/lib/timezone";
@@ -68,7 +74,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   notFoundComponent: NotFoundComponent,
 });
 
-const SESSION_KEEPALIVE_MS = 4 * 60 * 60 * 1000;
+const REFRESH_RETRY_BACKOFF_MS = 60_000;
 
 // Runs synchronously in <head> before the body paints: applies the saved theme
 // preference (or the OS color-scheme when "system") onto <html> so the themed
@@ -161,39 +167,90 @@ function TimezoneCookieSync() {
 
 function SessionKeeper() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { auth } = Route.useRouteContext();
+  const userId = auth?.user.id;
 
   useEffect(() => {
-    if (!auth) return;
+    if (!userId) return;
 
     let cancelled = false;
+    let timeoutId: number | null = null;
 
-    async function refresh(force: boolean) {
-      const refreshed = await ensureSessionFresh({ force });
-      if (cancelled || !refreshed) return;
-      await router.invalidate();
+    function clearTimer() {
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
     }
 
-    void refresh(true);
+    function scheduleNext(fallbackDelayMs?: number) {
+      clearTimer();
+      if (cancelled) return;
+      const current = readAuthCookie();
+      if (!current?.token) return;
+      const delay = fallbackDelayMs ?? msUntilRefresh(current.token);
+      if (delay === null) return;
+      timeoutId = window.setTimeout(
+        () => {
+          timeoutId = null;
+          void refresh();
+        },
+        Math.max(delay, 1_000)
+      );
+    }
 
-    const intervalId = window.setInterval(() => {
-      void refresh(false);
-    }, SESSION_KEEPALIVE_MS);
+    async function refresh() {
+      const previousToken = readAuthCookie()?.token;
+      if (!previousToken) return;
+      const refreshed = await ensureSessionFresh();
+      if (cancelled) return;
+      if (!refreshed) {
+        // Back off on transient failure; visibilitychange still retries immediately.
+        scheduleNext(REFRESH_RETRY_BACKOFF_MS);
+        return;
+      }
+      if (refreshed.token !== previousToken) {
+        await router.invalidate();
+      }
+      scheduleNext();
+    }
+
+    void refresh();
 
     function onVisibilityChange() {
       if (document.visibilityState === "visible") {
-        void refresh(false);
+        void refresh();
       }
     }
 
     document.addEventListener("visibilitychange", onVisibilityChange);
 
+    const unsubscribeEvents = subscribeSessionEvents((event) => {
+      if (cancelled) return;
+      clearSessionRecoveryFailed();
+      if (event.type === "signed-out") {
+        clearTimer();
+        queryClient.clear();
+        void router.invalidate();
+        return;
+      }
+      if (event.userId !== userId) {
+        queryClient.clear();
+        window.location.href = "/";
+        return;
+      }
+      scheduleNext();
+      void router.invalidate();
+    });
+
     return () => {
       cancelled = true;
-      window.clearInterval(intervalId);
+      clearTimer();
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      unsubscribeEvents();
     };
-  }, [auth?.user.id, router]);
+  }, [userId, queryClient, router]);
 
   return null;
 }
@@ -202,20 +259,32 @@ function SessionRecoveryBanner() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { auth } = Route.useRouteContext();
-  const [failed, setFailed] = useState(getSessionRecoveryFailed);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const configQuery = useQuery(panelConfigQueryOptions());
+  const failed = useSyncExternalStore(
+    subscribeSessionRecovery,
+    getSessionRecoveryFailed,
+    () => false
+  );
   const [recovering, setRecovering] = useState(false);
   const [recoveryError, setRecoveryError] = useState("");
 
-  useEffect(() => subscribeSessionRecovery(() => setFailed(getSessionRecoveryFailed())), []);
+  if (!auth || !failed || pathname === "/login") return null;
 
-  if (!auth || !failed) return null;
+  const currentUserId = auth.user.id;
+  const passkeysEnabled = configQuery.data?.passkeys_enabled ?? false;
 
   async function reconnectWithPasskey() {
     setRecovering(true);
     setRecoveryError("");
     try {
-      await loginWithPasskey();
-      setFailed(false);
+      const user = await loginWithPasskey();
+      if (user.id !== currentUserId) {
+        // Passkey signed into a different account — clear cached data for the old user.
+        queryClient.clear();
+        window.location.href = "/";
+        return;
+      }
       await router.invalidate();
       await queryClient.invalidateQueries();
     } catch (error) {
@@ -229,29 +298,34 @@ function SessionRecoveryBanner() {
     }
   }
 
+  function signInAgain() {
+    const redirect = safeRedirectPath(`${window.location.pathname}${window.location.search}`);
+    clearAuth();
+    queryClient.clear();
+    void router.navigate({ to: "/login", search: redirect ? { redirect } : {} });
+  }
+
   return (
     <div
       className="border-b border-border bg-danger-soft px-4 py-2 text-[13px] text-danger-soft-foreground sm:px-6"
       role="alert"
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
-        <span>{m.session_renewal_message()}</span>
+        <span>{passkeysEnabled ? m.session_renewal_message() : m.session_expired_message()}</span>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onPress={reconnectWithPasskey}
-            isDisabled={recovering}
-          >
-            {recovering ? m.session_reconnecting() : m.session_use_passkey()}
+          {passkeysEnabled && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={reconnectWithPasskey}
+              isDisabled={recovering}
+            >
+              {recovering ? m.session_reconnecting() : m.session_use_passkey()}
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onPress={signInAgain} isDisabled={recovering}>
+            {m.session_sign_in_again()}
           </Button>
-          <Link
-            to="/users/$userId"
-            params={{ userId: auth.user.id }}
-            className="text-[13px] font-medium text-accent underline-offset-2 hover:underline"
-          >
-            {m.session_account_settings()}
-          </Link>
         </div>
         {recoveryError && <span className="text-danger-soft-foreground">{recoveryError}</span>}
       </div>
@@ -261,17 +335,18 @@ function SessionRecoveryBanner() {
 
 function PasskeyAutoEnrollment() {
   const { auth } = Route.useRouteContext();
+  const userId = auth?.user.id;
 
   useEffect(() => {
-    if (!auth || !consumeFreshPasswordLogin(auth.user.id)) return;
-    const userId = auth.user.id;
+    if (!userId || !consumeFreshPasswordLogin(userId)) return;
+    const targetUserId = userId;
     let cancelled = false;
 
     async function run() {
       try {
-        const passkeys = await listPasskeys(userId);
+        const passkeys = await listPasskeys(targetUserId);
         if (cancelled || passkeys.length > 0) return;
-        await registerPasskey(userId, m.user_passkeys_default_name(), true);
+        await registerPasskey(targetUserId, m.user_passkeys_default_name(), true);
       } catch (error) {
         if (!isPasskeySoftError(error)) {
           // The explicit account-page button remains available.
@@ -286,7 +361,7 @@ function PasskeyAutoEnrollment() {
         WebAuthnAbortService.cancelCeremony();
       });
     };
-  }, [auth?.user.id]);
+  }, [userId]);
 
   return null;
 }

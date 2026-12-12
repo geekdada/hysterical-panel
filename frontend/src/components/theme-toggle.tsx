@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useSyncExternalStore, type KeyboardEvent } from "react";
 import { Display, Moon, Sun } from "@gravity-ui/icons";
-import { readThemePreference, setThemePreference, type ThemePreference } from "~/lib/theme";
+import {
+  getThemeServerSnapshot,
+  readThemePreference,
+  setThemePreference,
+  subscribeTheme,
+  type ThemePreference,
+} from "~/lib/theme";
 import * as m from "~/paraglide/messages.js";
 
 const OPTIONS: {
@@ -14,15 +20,10 @@ const OPTIONS: {
 ];
 
 export function ThemeToggle() {
-  const [pref, setPref] = useState<ThemePreference>("system");
+  const pref = useSyncExternalStore(subscribeTheme, readThemePreference, getThemeServerSnapshot);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  useEffect(() => {
-    setPref(readThemePreference());
-  }, []);
-
   function select(next: ThemePreference) {
-    setPref(next);
     setThemePreference(next);
   }
 

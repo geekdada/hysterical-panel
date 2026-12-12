@@ -44,7 +44,7 @@ export function SubscriptionSection({
   const grantsQuery = useQuery(userSubscriptionsQueryOptions(userId));
   const typesQuery = useQuery({
     ...subscriptionTypesQueryOptions(),
-    enabled: isAdmin && typeof window !== "undefined",
+    enabled: isAdmin,
   });
   const [grantOpen, setGrantOpen] = useState(false);
   const [selected, setSelected] = useState("");
