@@ -17,26 +17,23 @@ import {
   Thunderbolt,
   Xmark,
 } from "@gravity-ui/icons";
+import { deletePasskey, isPasskeySoftError, registerPasskey, type Passkey } from "~/api/auth";
 import {
-  deletePasskey,
-  isPasskeySoftError,
-  listPasskeys,
-  registerPasskey,
-  type Passkey,
-} from "~/api/auth";
-import {
-  canQueryPanelApi,
   deleteIgnoredConnectionIP,
-  fetchIgnoredConnectionIPs,
-  fetchPanelConfigQuery,
-  fetchSettings,
+  ignoredConnectionIPsQueryOptions,
+  oauthProvidersQueryOptions,
+  panelConfigQueryOptions,
   queryErrorMessage,
   queryKeys,
   rotateManagementApiToken,
+  settingsQueryOptions,
   updateSettings,
+  userOIDCGrantsQueryOptions,
+  userPasskeysQueryOptions,
   type AppSettings,
   type SettingsUpdateRequest,
 } from "~/api/queries";
+import { markResponsePrivate } from "~/api/ssr";
 import {
   BrandLink,
   CopyableCode,
@@ -44,6 +41,7 @@ import {
   ErrorAlert,
   LabeledSwitch,
   PageShell,
+  RelativeTime,
 } from "~/components/ui";
 import { AuthorizedAppsSection } from "~/components/authorized-apps";
 import { PasswordSection } from "~/components/change-password";
@@ -55,14 +53,27 @@ import {
 import { ResetAuthKeyButton } from "~/components/reset-auth-key";
 import { SocialLoginsSection } from "~/components/social-logins";
 import { UserMenu } from "~/components/user-menu";
-import { relTimeFromISO } from "~/lib/format";
 import { offsetLabel, SYSTEM_TIMEZONE_ID, TIMEZONE_OPTIONS } from "~/lib/timezone";
 import { cn } from "~/lib/cn";
 import { useTimezonePreference } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 export const Route = createFileRoute("/settings/")({
+  loader: async ({ context }) => {
+    markResponsePrivate();
+    const { auth, queryClient } = context;
+    if (!auth) return;
+    await Promise.allSettled([
+      queryClient.ensureQueryData(oauthProvidersQueryOptions()),
+      queryClient.ensureQueryData(userOIDCGrantsQueryOptions(auth.user.id)),
+      ...(auth.user.role === "admin"
+        ? [
+            queryClient.ensureQueryData(settingsQueryOptions()),
+            queryClient.ensureQueryData(ignoredConnectionIPsQueryOptions()),
+          ]
+        : []),
+    ]);
+  },
   component: SettingsPage,
 });
 
@@ -72,9 +83,8 @@ function SettingsPage() {
   const isAdmin = auth?.user.role === "admin";
 
   const settingsQuery = useQuery({
-    queryKey: queryKeys.settings(),
-    queryFn: fetchSettings,
-    enabled: canQueryPanelApi() && isAdmin,
+    ...settingsQueryOptions(),
+    enabled: isAdmin,
   });
 
   const mutation = useMutation({
@@ -455,23 +465,16 @@ function settingsNavGroups(signedIn: boolean, isAdmin: boolean): SettingsNavGrou
 // when passkeys are disabled platform-wide.
 function PasskeysSection({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
-  const now = useHydratedNow();
   const passkeysKey = queryKeys.userPasskeys(userId);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingPasskey, setPendingPasskey] = useState<Passkey | null>(null);
 
-  const configQuery = useQuery({
-    queryKey: queryKeys.config(),
-    queryFn: fetchPanelConfigQuery,
-    enabled: canQueryPanelApi(),
-    staleTime: Infinity,
-  });
+  const configQuery = useQuery(panelConfigQueryOptions());
   const enabled = configQuery.data?.passkeys_enabled ?? false;
 
   const passkeysQuery = useQuery({
-    queryKey: passkeysKey,
-    queryFn: () => listPasskeys(userId),
-    enabled: canQueryPanelApi() && enabled,
+    ...userPasskeysQueryOptions(userId),
+    enabled,
   });
   const addMutation = useMutation({
     mutationFn: () => registerPasskey(userId, m.user_passkeys_default_name(), false),
@@ -565,7 +568,6 @@ function PasskeysSection({ userId }: { userId: string }) {
               <PasskeyRow
                 key={passkey.id}
                 passkey={passkey}
-                now={now}
                 deleting={deletingId === passkey.id}
                 onDelete={() => handleDeleteRequest(passkey)}
               />
@@ -636,12 +638,10 @@ function PasskeysListSkeleton() {
 
 function PasskeyRow({
   passkey,
-  now,
   deleting,
   onDelete,
 }: {
   passkey: Passkey;
-  now: number | null;
   deleting: boolean;
   onDelete: () => void;
 }) {
@@ -650,9 +650,6 @@ function PasskeyRow({
     : passkey.backup_eligible
       ? m.user_passkeys_backup_eligible()
       : m.user_passkeys_backup_device_bound();
-  const lastUsed = passkey.last_used_at
-    ? relTimeFromISO(passkey.last_used_at, now)
-    : m.common_never();
 
   return (
     <li className="flex items-center justify-between gap-3 px-5 py-3">
@@ -661,7 +658,8 @@ function PasskeyRow({
           {passkey.name || m.user_passkeys_default_name()}
         </p>
         <p className="mt-0.5 text-xs text-muted">
-          {backup} · {lastUsed}
+          {backup} ·{" "}
+          {passkey.last_used_at ? <RelativeTime iso={passkey.last_used_at} /> : m.common_never()}
         </p>
       </div>
       <Button
@@ -736,11 +734,7 @@ function IgnoredConnectionIPsSection() {
   const queryClient = useQueryClient();
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const ignoredQuery = useQuery({
-    queryKey: queryKeys.ignoredConnectionIPs(),
-    queryFn: fetchIgnoredConnectionIPs,
-    enabled: canQueryPanelApi(),
-  });
+  const ignoredQuery = useQuery(ignoredConnectionIPsQueryOptions());
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteIgnoredConnectionIP(id),

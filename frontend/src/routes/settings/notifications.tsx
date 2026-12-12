@@ -4,18 +4,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button, Dropdown, Input, Label, Modal, Separator, Switch, TextField } from "@heroui/react";
 import { Ellipsis, Eye, Link as LinkIcon, Pencil, Play, Plus, TrashBin } from "@gravity-ui/icons";
-import { isPasskeySoftError, listPasskeys } from "~/api/auth";
+import { isPasskeySoftError } from "~/api/auth";
 import { requireAdmin } from "~/api/guards";
 import {
   createNotificationChannel,
   deleteNotificationChannel,
-  fetchNotificationChannels,
-  fetchPanelConfigQuery,
+  notificationChannelsQueryOptions,
+  panelConfigQueryOptions,
   queryErrorMessage,
   queryKeys,
   revealNotificationChannelURL,
   testNotificationChannel,
   updateNotificationChannel,
+  userPasskeysQueryOptions,
   type NotificationChannel,
   type NotificationChannelCreateRequest,
   type NotificationChannelUpdateRequest,
@@ -30,13 +31,12 @@ import {
   LabeledSwitch,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   TableSkeleton,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import { relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 export const Route = createFileRoute("/settings/notifications")({
@@ -46,10 +46,7 @@ export const Route = createFileRoute("/settings/notifications")({
   }),
   loader: ({ context }) => {
     markResponsePrivate();
-    return context.queryClient.ensureQueryData({
-      queryKey: queryKeys.notificationChannels(),
-      queryFn: fetchNotificationChannels,
-    });
+    return context.queryClient.ensureQueryData(notificationChannelsQueryOptions());
   },
   component: NotificationChannelsPage,
 });
@@ -62,20 +59,11 @@ function NotificationChannelsPage() {
   const [editing, setEditing] = useState<NotificationChannel | null>(null);
   const [deleting, setDeleting] = useState<NotificationChannel | null>(null);
   const [revealed, setRevealed] = useState<{ name: string; url: string } | null>(null);
-  const now = useHydratedNow();
 
-  const channelsQuery = useQuery({
-    queryKey: queryKeys.notificationChannels(),
-    queryFn: fetchNotificationChannels,
-  });
-  const configQuery = useQuery({
-    queryKey: queryKeys.config(),
-    queryFn: fetchPanelConfigQuery,
-    staleTime: Infinity,
-  });
+  const channelsQuery = useQuery(notificationChannelsQueryOptions());
+  const configQuery = useQuery(panelConfigQueryOptions());
   const passkeysQuery = useQuery({
-    queryKey: ["panel", "users", adminID, "passkeys"] as const,
-    queryFn: () => listPasskeys(adminID),
+    ...userPasskeysQueryOptions(adminID),
     enabled: adminID !== "" && (configQuery.data?.passkeys_enabled ?? false),
   });
 
@@ -275,7 +263,6 @@ function NotificationChannelsPage() {
               <ChannelRow
                 key={channel.id}
                 channel={channel}
-                now={now}
                 canReveal={canReveal}
                 revealSupported={passkeysConfigured}
                 error={actionErrorFor(channel.id ?? "")}
@@ -309,7 +296,6 @@ const menuIconClass = "size-3.5 shrink-0 text-muted";
 
 function ChannelRow({
   channel,
-  now,
   canReveal,
   revealSupported,
   error,
@@ -323,7 +309,6 @@ function ChannelRow({
   onDelete,
 }: {
   channel: NotificationChannel;
-  now: number | null;
   canReveal: boolean;
   revealSupported: boolean;
   error: string;
@@ -353,11 +338,14 @@ function ChannelRow({
         </div>
         <p className="mt-1 text-xs text-muted">
           {test.label}
-          {channel.last_tested_at && now !== null && (
-            <>
-              <span> · </span>
-              <span className="tabular-nums">{relTimeFromISO(channel.last_tested_at, now)}</span>
-            </>
+          {channel.last_tested_at && (
+            <span className="tabular-nums">
+              <RelativeTime
+                iso={channel.last_tested_at}
+                hideBeforeHydration
+                format={(time) => ` · ${time}`}
+              />
+            </span>
           )}
         </p>
         {error && (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   getCoreRowModel,
@@ -10,17 +10,14 @@ import {
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { requireAdmin } from "~/api/guards";
 import type { components } from "~/api/schema";
-import {
-  analyticsOverviewQueryOptions,
-  queryErrorMessage,
-  toTrafficRangeQuery,
-} from "~/api/queries";
+import { analyticsOverviewQueryOptions, queryErrorMessage } from "~/api/queries";
 import { markResponsePrivate } from "~/api/ssr";
 import { TrafficRangePicker } from "~/components/traffic-range-picker";
 import { TrafficChart } from "~/components/traffic";
 import {
   defaultLocalTrafficRange,
   granularityForLocalRange,
+  toTrafficRangeQuery,
   type LocalDateRange,
 } from "~/lib/traffic-range";
 import { FALLBACK_TIME_ZONE } from "~/lib/timezone";
@@ -70,14 +67,6 @@ function AnalyticsPage() {
   const [trafficRange, setTrafficRange] = useState<LocalDateRange>(() =>
     defaultLocalTrafficRange(tz)
   );
-  useEffect(() => {
-    setTrafficRange((current) => {
-      const next = defaultLocalTrafficRange(tz);
-      return current.start.compare(next.start) === 0 && current.end.compare(next.end) === 0
-        ? current
-        : next;
-    });
-  }, [tz]);
 
   const trafficQuery = toTrafficRangeQuery(trafficRange, tz);
   const overviewQuery = useQuery(analyticsOverviewQueryOptions(trafficQuery));

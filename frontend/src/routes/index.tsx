@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   getCoreRowModel,
@@ -17,7 +17,6 @@ import {
   dashboardTrafficQueryOptions,
   alertSummaryQueryOptions,
   queryErrorMessage,
-  toTrafficRangeQuery,
   userStatsQueryOptions,
   type TrafficRangeQuery,
 } from "~/api/queries";
@@ -28,6 +27,7 @@ import {
   ErrorAlert,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   SortableTh,
   TableSkeleton,
@@ -36,16 +36,15 @@ import {
   Th,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
-import { formatBytes, formatBytesPerSecond, relTime, relTimeFromISO } from "~/lib/format";
+import { formatBytes, formatBytesPerSecond, formatLocaleDateTime } from "~/lib/format";
 import {
   defaultLocalTrafficRange,
-  type LocalDateRange,
+  toTrafficRangeQuery,
   type TrafficRangeShortcut,
   trafficShortcutRange,
 } from "~/lib/traffic-range";
 import { FALLBACK_TIME_ZONE } from "~/lib/timezone";
 import { useActiveTimeZone } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import { parseDashboardSearch } from "~/lib/dashboard-search";
 import {
   defaultUsersListSearch,
@@ -130,12 +129,8 @@ function DashboardPage() {
   const isAdmin = auth?.user.role === "admin";
   const tz = useActiveTimeZone();
   const [trafficPeriod, setTrafficPeriod] = useState<TrafficPeriod>("today");
-  const [nodeTrafficRange, setNodeTrafficRange] = useState<LocalDateRange>(() =>
-    defaultLocalTrafficRange(tz)
-  );
-  const now = useHydratedNow();
 
-  const nodeTrafficQuery = toTrafficRangeQuery(nodeTrafficRange, tz);
+  const nodeTrafficQuery = dashboardNodeTrafficRangeQuery(tz);
   const trafficRangeQuery = dashboardTrafficRangeQuery(trafficPeriod, tz);
   const nodesQuery = useQuery(dashboardNodesQueryOptions());
   const userStatsQuery = useQuery(userStatsQueryOptions());
@@ -146,25 +141,6 @@ function DashboardPage() {
   });
   const nodeTrafficSummaryQuery = useQuery(dashboardNodeTrafficQueryOptions(nodeTrafficQuery));
   const alertSummaryQuery = useQuery(alertSummaryQueryOptions());
-
-  // Keep the local "today" range current and re-seed it when the timezone
-  // preference changes. The hydration-safe relative-time clock updates separately.
-  useEffect(() => {
-    const updateToday = () => {
-      const today = defaultLocalTrafficRange(tz);
-      setNodeTrafficRange((current) =>
-        current && current.start.compare(today.start) === 0 && current.end.compare(today.end) === 0
-          ? current
-          : today
-      );
-    };
-
-    updateToday();
-    const id = setInterval(() => {
-      updateToday();
-    }, 5_000);
-    return () => clearInterval(id);
-  }, [tz]);
 
   const nodes = nodesQuery.data ?? [];
   const userStats = userStatsQuery.data ?? null;
@@ -228,9 +204,9 @@ function DashboardPage() {
           {updatedAt !== null && (
             <span
               className="hidden tabular-nums sm:inline"
-              title={new Date(updatedAt).toLocaleString(undefined, { timeZone: tz })}
+              title={formatLocaleDateTime(updatedAt, undefined, tz)}
             >
-              {m.common_updated({ time: relTime(updatedAt, now) })}
+              <RelativeTime ms={updatedAt} format={(time) => m.common_updated({ time })} />
             </span>
           )}
           <span className="hidden h-3.5 w-px bg-border sm:block" />
@@ -318,7 +294,6 @@ function DashboardPage() {
         ) : nodes.length > 0 ? (
           <NodesTable
             nodes={nodes}
-            now={now}
             sort={sort}
             todayTrafficByNode={nodeTrafficById}
             todayTrafficLoading={nodeTrafficLoading}
@@ -472,14 +447,12 @@ function StatSkeleton({ wide, withDetail }: { wide: boolean; withDetail: boolean
 
 function NodesTable({
   nodes,
-  now,
   sort,
   todayTrafficByNode,
   todayTrafficLoading,
   todayTrafficUnavailable,
 }: {
   nodes: Node[];
-  now: number | null;
   sort: string;
   todayTrafficByNode: Map<string, NodeTodayTraffic>;
   todayTrafficLoading: boolean;
@@ -619,9 +592,11 @@ function NodesTable({
                   <span className="text-muted">↓</span> {formatBytesPerSecond(rxSpeed)}
                 </Td>
                 <Td className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-muted">
-                  {node.last_polled_at
-                    ? relTimeFromISO(node.last_polled_at, now)
-                    : m.common_em_dash()}
+                  {node.last_polled_at ? (
+                    <RelativeTime iso={node.last_polled_at} />
+                  ) : (
+                    m.common_em_dash()
+                  )}
                 </Td>
                 <Td className="text-right">
                   <NodeState enabled={enabled} health={health} lastError={node.last_error} />

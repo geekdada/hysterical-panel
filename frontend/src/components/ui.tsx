@@ -22,6 +22,8 @@ import { LocaleToggle } from "~/components/locale-toggle";
 import { appNameInitial, useAppName } from "~/lib/use-app-name";
 import { cn } from "~/lib/cn";
 import { defaultDashboardSearch } from "~/lib/dashboard-search";
+import { relTime, relTimeFromISO } from "~/lib/format";
+import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 /* ── Layout ────────────────────────────────────────────────────────────── */
@@ -617,6 +619,26 @@ export function Teaching({
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
+}
+
+/** Leaf relative-time readout so periodic clock ticks don't re-render whole pages. */
+export function RelativeTime({
+  iso,
+  ms,
+  intervalMs,
+  format,
+  hideBeforeHydration = false,
+}: {
+  iso?: string;
+  ms?: number;
+  intervalMs?: number;
+  format?: (text: string) => string;
+  hideBeforeHydration?: boolean;
+}) {
+  const now = useHydratedNow(intervalMs);
+  if (hideBeforeHydration && now === null) return null;
+  const text = ms !== undefined ? relTime(ms, now) : relTimeFromISO(iso ?? "", now);
+  return format ? format(text) : text;
 }
 
 export function PanelMessage({ children }: { children: ReactNode }) {

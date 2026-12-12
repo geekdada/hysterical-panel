@@ -16,14 +16,13 @@ import {
 import { ArrowRotateRight, Ellipsis, Pencil, Plus, TrashBin } from "@gravity-ui/icons";
 import { requireAdmin } from "~/api/guards";
 import {
-  canQueryPanelApi,
   createOIDCClient,
   deleteOIDCClient,
-  fetchOIDCClients,
-  fetchSettings,
+  oidcClientsQueryOptions,
   queryErrorMessage,
   queryKeys,
   rotateOIDCClientSecret,
+  settingsQueryOptions,
   updateOIDCClient,
   type OIDCClient,
   type OIDCClientCreateRequest,
@@ -39,13 +38,12 @@ import {
   LabeledSwitch,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   TableSkeleton,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import { relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 export const Route = createFileRoute("/settings/connected-apps")({
@@ -53,12 +51,12 @@ export const Route = createFileRoute("/settings/connected-apps")({
   staticData: breadcrumbStaticData({
     label: () => m.oidc_clients_title(),
   }),
-  loader: ({ context }) => {
+  loader: async ({ context }) => {
     markResponsePrivate();
-    return context.queryClient.ensureQueryData({
-      queryKey: queryKeys.oidcClients(),
-      queryFn: fetchOIDCClients,
-    });
+    await Promise.allSettled([
+      context.queryClient.ensureQueryData(oidcClientsQueryOptions()),
+      context.queryClient.ensureQueryData(settingsQueryOptions()),
+    ]);
   },
   component: ConnectedAppsPage,
 });
@@ -66,19 +64,14 @@ export const Route = createFileRoute("/settings/connected-apps")({
 function ConnectedAppsPage() {
   const { auth } = Route.useRouteContext();
   const queryClient = useQueryClient();
-  const now = useHydratedNow();
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<OIDCClient | null>(null);
   const [deleting, setDeleting] = useState<OIDCClient | null>(null);
   const [rotating, setRotating] = useState<OIDCClient | null>(null);
   const [credentials, setCredentials] = useState<OIDCClientSecretResponse | null>(null);
 
-  const clientsQuery = useQuery({ queryKey: queryKeys.oidcClients(), queryFn: fetchOIDCClients });
-  const settingsQuery = useQuery({
-    queryKey: queryKeys.settings(),
-    queryFn: fetchSettings,
-    enabled: canQueryPanelApi(),
-  });
+  const clientsQuery = useQuery(oidcClientsQueryOptions());
+  const settingsQuery = useQuery(settingsQueryOptions());
 
   const invalidate = () =>
     void queryClient.invalidateQueries({ queryKey: queryKeys.oidcClients() });
@@ -293,7 +286,6 @@ function ConnectedAppsPage() {
               <ClientRow
                 key={client.id}
                 client={client}
-                now={now}
                 toggling={toggleMutation.isPending && toggleMutation.variables?.id === client.id}
                 onToggle={(enabled) => toggleMutation.mutate({ id: client.id, enabled })}
                 onEdit={() => setEditing(client)}
@@ -316,7 +308,6 @@ const menuIconClass = "size-3.5 shrink-0 text-muted";
 
 function ClientRow({
   client,
-  now,
   toggling,
   onToggle,
   onEdit,
@@ -324,7 +315,6 @@ function ClientRow({
   onDelete,
 }: {
   client: OIDCClient;
-  now: number | null;
   toggling: boolean;
   onToggle: (enabled: boolean) => void;
   onEdit: () => void;
@@ -339,9 +329,13 @@ function ClientRow({
         <p className="mt-1 truncate font-mono text-xs text-muted">
           {m.oidc_clients_client_id_value({ id: client.client_id })}
         </p>
-        {client.last_used_at && now !== null && (
-          <p className="mt-0.5 text-xs tabular-nums text-muted">
-            {m.oidc_clients_last_used({ time: relTimeFromISO(client.last_used_at, now) })}
+        {client.last_used_at && (
+          <p className="mt-0.5 text-xs tabular-nums text-muted empty:hidden">
+            <RelativeTime
+              iso={client.last_used_at}
+              hideBeforeHydration
+              format={(time) => m.oidc_clients_last_used({ time })}
+            />
           </p>
         )}
       </div>

@@ -19,6 +19,7 @@ import {
   PanelMessage,
   RailItem,
   RailSkeletonCell,
+  RelativeTime,
   Section,
   TableSkeleton,
   Td,
@@ -26,9 +27,8 @@ import {
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import { formatBytes, formatLocaleCount, formatLocaleDateTime, relTime } from "~/lib/format";
+import { formatBytes, formatLocaleCount, formatLocaleDateTime } from "~/lib/format";
 import { useActiveTimeZone } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 type DatabaseStats = components["schemas"]["DatabaseStatsResponse"];
@@ -52,7 +52,6 @@ function DatabasePage() {
   const { auth } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const tz = useActiveTimeZone();
-  const now = useHydratedNow();
   const [pruneOpen, setPruneOpen] = useState(false);
 
   const statsQuery = useQuery(databaseStatsQueryOptions());
@@ -111,7 +110,7 @@ function DatabasePage() {
               className="hidden tabular-nums sm:inline"
               title={formatLocaleDateTime(updatedAt, undefined, tz)}
             >
-              {m.common_updated({ time: relTime(updatedAt, now) })}
+              <RelativeTime ms={updatedAt} format={(time) => m.common_updated({ time })} />
             </span>
           )}
           <span className="hidden h-3.5 w-px bg-border sm:block" />

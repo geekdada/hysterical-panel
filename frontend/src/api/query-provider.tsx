@@ -3,6 +3,8 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { errorMessage, hostFromBaseUrl, serverLog, statusFromError } from "~/lib/server-log";
 import { resolveServerApiBaseUrl } from "./panel-config";
 
+export const REFRESH_MS = 20_000;
+
 export function createPanelQueryClient() {
   return new QueryClient({
     queryCache: new QueryCache({
@@ -19,6 +21,7 @@ export function createPanelQueryClient() {
       queries: {
         retry: false,
         refetchOnWindowFocus: false,
+        staleTime: REFRESH_MS,
       },
       mutations: {
         retry: false,

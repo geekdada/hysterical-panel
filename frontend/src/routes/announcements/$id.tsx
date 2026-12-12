@@ -10,13 +10,12 @@ import {
 } from "~/api/queries";
 import { markResponsePrivate } from "~/api/ssr";
 import { SetBreadcrumbTitle } from "~/components/breadcrumbs";
-import { BrandLink, ErrorAlert, PageShell, Teaching } from "~/components/ui";
+import { BrandLink, ErrorAlert, PageShell, RelativeTime, Teaching } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import { formatLocaleDateTime, relTimeFromISO } from "~/lib/format";
+import { formatLocaleDateTime } from "~/lib/format";
 import { withPanelFileOrigin } from "~/lib/panel-files";
 import { useActiveTimeZone } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import { usePanelApiOrigin } from "~/lib/use-panel-api-origin";
 import * as m from "~/paraglide/messages.js";
 
@@ -70,11 +69,8 @@ function AnnouncementPage() {
 
 function AnnouncementArticle({ announcement }: { announcement: Announcement }) {
   const origin = usePanelApiOrigin();
-  const now = useHydratedNow();
   const timeZone = useActiveTimeZone();
   const published = Date.parse(announcement.created);
-  // React compares this prop by identity and rewrites innerHTML for a new object.
-  // The clock re-renders every few seconds, so a fresh object would reload the body.
   const body = useMemo(
     () => ({ __html: withPanelFileOrigin(announcement.html, origin) }),
     [announcement.html, origin]
@@ -88,7 +84,10 @@ function AnnouncementArticle({ announcement }: { announcement: Announcement }) {
           dateTime={announcement.created}
           title={formatLocaleDateTime(published, undefined, timeZone)}
         >
-          {m.announcement_published({ time: relTimeFromISO(announcement.created, now) })}
+          <RelativeTime
+            iso={announcement.created}
+            format={(time) => m.announcement_published({ time })}
+          />
         </time>
       </p>
       <div

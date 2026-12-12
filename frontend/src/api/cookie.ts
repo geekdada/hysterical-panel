@@ -12,20 +12,41 @@ function secureAttr(): string {
   return typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
 }
 
-/** Decode JWT payload `exp` (seconds since epoch). Scheduling only — not verified. */
-export function parseJwtExp(token: string): number | null {
+const CLOCK_SKEW_SECONDS = 30;
+
+function decodeJwtPayload(token: string): { exp?: number; iat?: number } | null {
   try {
     const parts = token.split(".");
     if (parts.length < 2) return null;
     const payloadPart = parts[1];
     if (!payloadPart) return null;
-    const payload = JSON.parse(atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/"))) as {
-      exp?: unknown;
+    const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const payload = JSON.parse(atob(padded)) as { exp?: unknown; iat?: unknown };
+    return {
+      exp: typeof payload.exp === "number" ? payload.exp : undefined,
+      iat: typeof payload.iat === "number" ? payload.iat : undefined,
     };
-    return typeof payload.exp === "number" ? payload.exp : null;
   } catch {
     return null;
   }
+}
+
+/** Decode JWT payload `exp` (seconds since epoch). Scheduling only — not verified. */
+export function parseJwtExp(token: string): number | null {
+  return decodeJwtPayload(token)?.exp ?? null;
+}
+
+/** Decode JWT payload `iat` (seconds since epoch). Scheduling only — not verified. */
+export function parseJwtIat(token: string): number | null {
+  return decodeJwtPayload(token)?.iat ?? null;
+}
+
+/** True when the JWT has not passed `exp` (with small clock-skew leeway). */
+export function isTokenUsable(token: string): boolean {
+  const exp = parseJwtExp(token);
+  if (!exp) return true;
+  return exp > Date.now() / 1000 + CLOCK_SKEW_SECONDS;
 }
 
 /** Cookie Max-Age aligned with JWT expiry, capped at 7 days. */

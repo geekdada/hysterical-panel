@@ -20,9 +20,9 @@ import {
   deleteMonitor,
   dashboardNodesQueryOptions,
   monitorsQueryOptions,
+  notificationChannelsQueryOptions,
   queryErrorMessage,
   queryKeys,
-  fetchNotificationChannels,
   updateMonitor,
   type Alert,
   type AlertListResponse,
@@ -39,6 +39,7 @@ import {
   LabeledSwitch,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   SelectField,
   SeverityBadge,
@@ -48,14 +49,8 @@ import {
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import {
-  formatBytesPerSecond,
-  formatDuration,
-  formatLocaleDateTime,
-  relTimeFromISO,
-} from "~/lib/format";
+import { formatBytesPerSecond, formatDuration, formatLocaleDateTime } from "~/lib/format";
 import { useActiveTimeZone } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 import { getLocale } from "~/paraglide/runtime";
 
@@ -69,6 +64,7 @@ export const Route = createFileRoute("/settings/monitoring")({
       context.queryClient.ensureQueryData(alertsQueryOptions({ status: "firing", per_page: 100 })),
       context.queryClient.ensureQueryData(alertsQueryOptions({ status: "history", per_page: 25 })),
       context.queryClient.ensureQueryData(dashboardNodesQueryOptions()),
+      context.queryClient.ensureQueryData(notificationChannelsQueryOptions()),
     ]);
   },
   component: MonitoringPage,
@@ -92,7 +88,6 @@ function MonitoringPage() {
     "history"
   );
   const [historySeverity, setHistorySeverity] = useState<"" | "warning" | "critical">("");
-  const now = useHydratedNow();
   const timeZone = useActiveTimeZone();
   const monitorsQuery = useQuery(monitorsQueryOptions());
   const activeQuery = useQuery(alertsQueryOptions({ status: "firing", per_page: 100 }));
@@ -105,10 +100,7 @@ function MonitoringPage() {
     })
   );
   const nodesQuery = useQuery(dashboardNodesQueryOptions());
-  const channelsQuery = useQuery({
-    queryKey: queryKeys.notificationChannels(),
-    queryFn: fetchNotificationChannels,
-  });
+  const channelsQuery = useQuery(notificationChannelsQueryOptions());
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.monitors() });
@@ -176,7 +168,7 @@ function MonitoringPage() {
             <p className="mt-1 text-xs text-muted">{m.monitoring_no_active_hint()}</p>
           </div>
         ) : (
-          <AlertTable alerts={active} now={now} timeZone={timeZone} />
+          <AlertTable alerts={active} timeZone={timeZone} />
         )}
       </Section>
 
@@ -267,7 +259,7 @@ function MonitoringPage() {
           <PanelMessage>{m.monitoring_no_history()}</PanelMessage>
         ) : (
           <>
-            <AlertTable alerts={history} now={now} timeZone={timeZone} />
+            <AlertTable alerts={history} timeZone={timeZone} />
             <div className="flex items-center justify-end gap-2 border-t border-separator px-3 py-2">
               <Button
                 size="sm"
@@ -335,15 +327,7 @@ function MonitoringPage() {
   );
 }
 
-function AlertTable({
-  alerts,
-  now,
-  timeZone,
-}: {
-  alerts: AlertItem[];
-  now: number | null;
-  timeZone: string;
-}) {
+function AlertTable({ alerts, timeZone }: { alerts: AlertItem[]; timeZone: string }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-[13px]">
@@ -392,7 +376,9 @@ function AlertTable({
                 {alert.started_at ? (
                   <>
                     <p>{formatAlertTimestamp(alert.started_at, timeZone)}</p>
-                    <p className="text-muted">{relTimeFromISO(alert.started_at, now)}</p>
+                    <p className="text-muted">
+                      <RelativeTime iso={alert.started_at} />
+                    </p>
                   </>
                 ) : (
                   m.common_em_dash()
