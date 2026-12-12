@@ -259,7 +259,7 @@ function DashboardPage() {
       ) : null}
 
       {/* Summary rail: one connected strip, not free-floating metric cards. */}
-      <div className="grid grid-cols-1 overflow-hidden rounded-lg border border-border bg-surface sm:grid-cols-2 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,1.65fr)_minmax(0,1.15fr)]">
+      <div className="grid grid-cols-1 auto-rows-fr overflow-hidden rounded-lg border border-border bg-surface sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={m.nav_nodes()}
           loading={nodesLoading}
