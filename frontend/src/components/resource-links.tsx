@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Surface } from "@heroui/react";
 import { Globe } from "@gravity-ui/icons";
-import { canQueryPanelApi, fetchResourceLinks, queryKeys } from "~/api/queries";
+import { resourceLinksQueryOptions } from "~/api/queries";
 import * as m from "~/paraglide/messages.js";
 
 export function ResourceLinkFavicon({ id, version }: { id: string; version: string }) {
@@ -23,11 +23,7 @@ export function ResourceLinkFavicon({ id, version }: { id: string; version: stri
 }
 
 export function ResourceLinks() {
-  const linksQuery = useQuery({
-    queryKey: queryKeys.resourceLinks(),
-    queryFn: fetchResourceLinks,
-    enabled: canQueryPanelApi(),
-  });
+  const linksQuery = useQuery(resourceLinksQueryOptions());
 
   if (linksQuery.isPending || linksQuery.isError) return null;
 

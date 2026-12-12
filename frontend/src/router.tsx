@@ -8,6 +8,9 @@ export function getRouter() {
   const router = createRouter({
     routeTree,
     scrollRestoration: true,
+    defaultPreload: "intent",
+    defaultPreloadStaleTime: 0,
+    defaultStructuralSharing: true,
     context: {
       auth: null, // overwritten by the root beforeLoad on every load
       queryClient,

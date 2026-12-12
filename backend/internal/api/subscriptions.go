@@ -380,7 +380,7 @@ func (h *Handlers) terminateSubscription(e *core.RequestEvent) error {
 		return err
 	}
 	if kick {
-		go h.kickUser(e.Request.PathValue("id"))
+		h.KickAsync(e.Request.PathValue("id"))
 	}
 	return ok(e, DeleteResponse{Deleted: true})
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { getLocalTimeZone } from "@internationalized/date";
 import { rootRouteId, useRouteContext } from "@tanstack/react-router";
 import {
   FALLBACK_TIME_ZONE,
+  getLocalTimeZone,
   getTimezoneServerSnapshot,
   getTimezoneSnapshot,
   setTimezonePreference,

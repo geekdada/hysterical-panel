@@ -17,7 +17,7 @@ import { requireAdmin } from "~/api/guards";
 import {
   createResourceLink,
   deleteResourceLink,
-  fetchManagedResourceLinks,
+  managedResourceLinksQueryOptions,
   PanelApiError,
   queryErrorMessage,
   queryKeys,
@@ -33,12 +33,12 @@ import {
   ErrorAlert,
   PageShell,
   PanelMessage,
+  RelativeTime,
   TableSkeleton,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import { formatLocaleCount, relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
+import { formatLocaleCount } from "~/lib/format";
 import * as m from "~/paraglide/messages.js";
 
 const REORDER_SCOPE = "resource-links-reorder";
@@ -50,10 +50,7 @@ export const Route = createFileRoute("/settings/resource-links")({
   }),
   loader: ({ context }) => {
     markResponsePrivate();
-    return context.queryClient.ensureQueryData({
-      queryKey: queryKeys.managedResourceLinks(),
-      queryFn: fetchManagedResourceLinks,
-    });
+    return context.queryClient.ensureQueryData(managedResourceLinksQueryOptions());
   },
   component: ResourceLinksPage,
 });
@@ -113,15 +110,11 @@ function linkHostname(url: string): string {
 function ResourceLinksPage() {
   const { auth } = Route.useRouteContext();
   const queryClient = useQueryClient();
-  const now = useHydratedNow();
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ManagedResourceLink | null>(null);
   const [deleting, setDeleting] = useState<ManagedResourceLink | null>(null);
 
-  const linksQuery = useQuery({
-    queryKey: queryKeys.managedResourceLinks(),
-    queryFn: fetchManagedResourceLinks,
-  });
+  const linksQuery = useQuery(managedResourceLinksQueryOptions());
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.managedResourceLinks() });
@@ -347,11 +340,14 @@ function ResourceLinksPage() {
                     {m.resource_links_visits({ count: formatLocaleCount(link.visit_count) })}
                   </span>
                   <span className="block">
-                    {link.last_visited_at
-                      ? m.resource_links_last_visited({
-                          time: relTimeFromISO(link.last_visited_at, now),
-                        })
-                      : m.resource_links_never_visited()}
+                    {link.last_visited_at ? (
+                      <RelativeTime
+                        iso={link.last_visited_at}
+                        format={(time) => m.resource_links_last_visited({ time })}
+                      />
+                    ) : (
+                      m.resource_links_never_visited()
+                    )}
                   </span>
                 </span>
               </GridListItem>

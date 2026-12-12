@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   Area,
   AreaChart,
@@ -9,10 +10,11 @@ import {
 } from "recharts";
 import { formatBytes } from "~/lib/format";
 import { intlLocale } from "~/lib/locale";
+import type { Granularity } from "~/lib/traffic-range";
 import { useActiveTimeZone } from "~/lib/use-timezone";
 import * as m from "~/paraglide/messages.js";
 
-export type Granularity = "hourly" | "daily";
+export type { Granularity };
 
 export type TrafficPoint = {
   bucket?: string;
@@ -20,42 +22,28 @@ export type TrafficPoint = {
   tx?: number;
 };
 
-export const RANGE_MS: Record<Granularity, number> = {
-  hourly: 48 * 60 * 60 * 1000,
-  daily: 30 * 24 * 60 * 60 * 1000,
-};
+const CHART_MARGIN = { top: 8, right: 8, left: 0, bottom: 0 };
+const X_AXIS_TICK = { fontSize: 11, fill: "var(--muted)" };
+const X_AXIS_LINE = { stroke: "var(--border)" };
+const TOOLTIP_CURSOR = { stroke: "var(--border)", strokeWidth: 1 };
+const RX_ACTIVE_DOT = { r: 3, fill: "var(--accent)", stroke: "var(--surface)" };
+const TX_ACTIVE_DOT = { r: 3, fill: "var(--muted)", stroke: "var(--surface)" };
 
-export function GranularityToggle({
-  value,
-  onChange,
-}: {
-  value: Granularity;
-  onChange: (g: Granularity) => void;
-}) {
-  const opts: Granularity[] = ["hourly", "daily"];
-  const labels: Record<Granularity, () => string> = {
-    hourly: () => m.common_hourly(),
-    daily: () => m.common_daily(),
-  };
-  return (
-    <div className="inline-flex rounded-lg border p-0.5">
-      {opts.map((o) => (
-        <button
-          key={o}
-          type="button"
-          onClick={() => onChange(o)}
-          className={`rounded-[calc(var(--radius)-2px)] px-2.5 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-            value === o
-              ? "bg-surface-secondary text-foreground"
-              : "text-muted hover:text-foreground"
-          }`}
-          aria-pressed={value === o}
-        >
-          {labels[o]()}
-        </button>
-      ))}
-    </div>
-  );
+const bucketFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getBucketFormatter(locale: string, granularity: Granularity, tz: string) {
+  const key = `${locale}|${granularity}|${tz}`;
+  let formatter = bucketFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(
+      locale,
+      granularity === "hourly"
+        ? { hour: "2-digit", minute: "2-digit", timeZone: tz }
+        : { month: "numeric", day: "numeric", timeZone: tz }
+    );
+    bucketFormatters.set(key, formatter);
+  }
+  return formatter;
 }
 
 export function TrafficChart({
@@ -68,17 +56,21 @@ export function TrafficChart({
   idPrefix: string;
 }) {
   const tz = useActiveTimeZone();
-  const data = points.map((p) => ({
-    label: bucketLabel(p.bucket ?? "", granularity, tz),
-    rx: p.rx ?? 0,
-    tx: p.tx ?? 0,
-  }));
+  const locale = intlLocale();
+  const data = useMemo(() => {
+    const formatter = getBucketFormatter(locale, granularity, tz);
+    return points.map((p) => ({
+      label: bucketLabel(p.bucket ?? "", formatter),
+      rx: p.rx ?? 0,
+      tx: p.tx ?? 0,
+    }));
+  }, [points, locale, granularity, tz]);
   const rxFill = `${idPrefix}-rx-fill`;
   const txFill = `${idPrefix}-tx-fill`;
 
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+      <AreaChart data={data} margin={CHART_MARGIN}>
         <defs>
           <linearGradient id={rxFill} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.35} />
@@ -92,14 +84,14 @@ export function TrafficChart({
         <CartesianGrid stroke="var(--separator)" vertical={false} />
         <XAxis
           dataKey="label"
-          tick={{ fontSize: 11, fill: "var(--muted)" }}
+          tick={X_AXIS_TICK}
           tickLine={false}
-          axisLine={{ stroke: "var(--border)" }}
+          axisLine={X_AXIS_LINE}
           minTickGap={28}
           interval="preserveStartEnd"
         />
         <YAxis tick={<YAxisTick />} tickLine={false} axisLine={false} width={68} />
-        <Tooltip content={<ChartTooltip />} cursor={{ stroke: "var(--border)", strokeWidth: 1 }} />
+        <Tooltip content={<ChartTooltip />} cursor={TOOLTIP_CURSOR} />
         <Area
           type="monotone"
           dataKey="rx"
@@ -108,7 +100,7 @@ export function TrafficChart({
           stroke="var(--accent)"
           strokeWidth={1.5}
           fill={`url(#${rxFill})`}
-          activeDot={{ r: 3, fill: "var(--accent)", stroke: "var(--surface)" }}
+          activeDot={RX_ACTIVE_DOT}
           animationDuration={250}
         />
         <Area
@@ -119,7 +111,7 @@ export function TrafficChart({
           stroke="var(--muted)"
           strokeWidth={1.5}
           fill={`url(#${txFill})`}
-          activeDot={{ r: 3, fill: "var(--muted)", stroke: "var(--surface)" }}
+          activeDot={TX_ACTIVE_DOT}
           animationDuration={250}
         />
       </AreaChart>
@@ -183,21 +175,7 @@ function ChartTooltip({
   );
 }
 
-export function toPbDateTime(d: Date): string {
-  const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-  return (
-    `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
-    `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}.${pad(d.getUTCMilliseconds(), 3)}Z`
-  );
-}
-
-function bucketLabel(bucket: string, granularity: Granularity, tz: string): string {
+function bucketLabel(bucket: string, formatter: Intl.DateTimeFormat): string {
   const ms = Date.parse(bucket.replace(" ", "T"));
-  if (Number.isNaN(ms)) return bucket;
-  const d = new Date(ms);
-  const locale = intlLocale();
-  if (granularity === "hourly") {
-    return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone: tz });
-  }
-  return d.toLocaleDateString(locale, { month: "numeric", day: "numeric", timeZone: tz });
+  return Number.isNaN(ms) ? bucket : formatter.format(ms);
 }

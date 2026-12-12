@@ -1,13 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import type { AlertListResponse } from "~/api/queries";
-import { Section, SeverityBadge } from "~/components/ui";
-import { relTimeFromISO } from "~/lib/format";
+import { RelativeTime, Section, SeverityBadge } from "~/components/ui";
 import * as m from "~/paraglide/messages.js";
 
 type AlertItem = NonNullable<AlertListResponse["items"]>[number];
 
 /** Firing Alerts for one Node or one User, each linking to Monitoring. Renders nothing when clear. */
-export function FiringAlertsSection({ alerts, now }: { alerts: AlertItem[]; now: number | null }) {
+export function FiringAlertsSection({ alerts }: { alerts: AlertItem[] }) {
   const firing = alerts.filter((alert) => alert.status === "firing");
   if (firing.length === 0) return null;
   return (
@@ -29,7 +28,7 @@ export function FiringAlertsSection({ alerts, now }: { alerts: AlertItem[]; now:
               {alert.monitor_name ?? m.monitoring_monitor()}
             </span>
             <span className="text-xs text-muted">
-              {alert.started_at ? relTimeFromISO(alert.started_at, now) : m.common_em_dash()}
+              {alert.started_at ? <RelativeTime iso={alert.started_at} /> : m.common_em_dash()}
             </span>
           </Link>
         ))}

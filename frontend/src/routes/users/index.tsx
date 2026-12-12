@@ -27,6 +27,7 @@ import {
   ErrorAlert,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   SortableTh,
   TableSkeleton,
@@ -35,9 +36,8 @@ import {
   Th,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
-import { formatBytes, relTimeFromISO } from "~/lib/format";
+import { formatBytes, formatLocaleDateTime } from "~/lib/format";
 import { useActiveTimeZone } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import {
   USER_LIST_PAGE_SIZE_OPTIONS,
   isSortDesc,
@@ -68,7 +68,6 @@ export const Route = createFileRoute("/users/")({
 function UsersPage() {
   const { auth } = Route.useRouteContext();
   const listSearch = Route.useSearch();
-  const now = useHydratedNow(30_000);
 
   const usersQuery = useQuery({
     ...usersListQueryOptions(listSearch),
@@ -166,7 +165,6 @@ function UsersPage() {
         ) : users.length > 0 || listSearch.search.trim() ? (
           <UsersTable
             listSearch={listSearch}
-            now={now}
             pageCount={pageCount}
             total={total}
             users={users}
@@ -184,7 +182,6 @@ function UsersPage() {
 
 function UsersTable({
   listSearch,
-  now,
   pageCount,
   total,
   users,
@@ -193,7 +190,6 @@ function UsersTable({
   onToggleStatus,
 }: {
   listSearch: UsersListSearch;
-  now: number | null;
   pageCount: number;
   total: number;
   users: UserListItem[];
@@ -395,19 +391,27 @@ function UsersTable({
                       <span
                         title={
                           user.last_connected_at
-                            ? new Date(user.last_connected_at).toLocaleString(undefined, {
-                                timeZone: tz,
-                              })
+                            ? formatLocaleDateTime(
+                                Date.parse(user.last_connected_at),
+                                undefined,
+                                tz
+                              )
                             : undefined
                         }
                       >
-                        {user.last_connected_at
-                          ? relTimeFromISO(user.last_connected_at, now)
-                          : m.common_never()}
+                        {user.last_connected_at ? (
+                          <RelativeTime iso={user.last_connected_at} intervalMs={30_000} />
+                        ) : (
+                          m.common_never()
+                        )}
                       </span>
                     </Td>
                     <Td className="whitespace-nowrap text-right text-xs text-muted">
-                      {user.created ? relTimeFromISO(user.created, now) : m.common_em_dash()}
+                      {user.created ? (
+                        <RelativeTime iso={user.created} intervalMs={30_000} />
+                      ) : (
+                        m.common_em_dash()
+                      )}
                     </Td>
                     <Td>
                       <Button

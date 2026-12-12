@@ -262,8 +262,6 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 	return h
 }
 
-func (h *Handlers) KickAsync(userID string) { go h.kickUser(userID) }
-
 func (h *Handlers) StartSubscriptionExpiry(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(5 * time.Second)

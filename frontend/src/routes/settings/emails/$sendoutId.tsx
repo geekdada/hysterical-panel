@@ -31,6 +31,7 @@ import {
   ErrorAlert,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   SelectField,
   TableSkeleton,
@@ -39,8 +40,7 @@ import {
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import { formatLocaleDateTime, relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
+import { formatLocaleDateTime } from "~/lib/format";
 import { useActiveTimeZone } from "~/lib/use-timezone";
 import * as m from "~/paraglide/messages.js";
 
@@ -66,7 +66,6 @@ function SendoutDetailPage() {
   const { sendoutId } = Route.useParams();
   const { auth } = Route.useRouteContext();
   const queryClient = useQueryClient();
-  const now = useHydratedNow();
   const tz = useActiveTimeZone();
   const [statusFilter, setStatusFilter] = useState<RecipientStatus | "">("");
   const [confirm, setConfirm] = useState<"cancel" | "resend" | null>(null);
@@ -209,7 +208,6 @@ function SendoutDetailPage() {
                       <RecipientRow
                         key={recipient.id}
                         recipient={recipient}
-                        now={now}
                         canResend={!cancelled}
                         resending={
                           resendMutation.isPending && resendMutation.variables?.[0] === recipient.id
@@ -337,13 +335,11 @@ function useLiveSendout(sendoutId: string, statusFilter: RecipientStatus | "") {
 
 function RecipientRow({
   recipient,
-  now,
   canResend,
   resending,
   onResend,
 }: {
   recipient: EmailSendoutRecipient;
-  now: number | null;
   canResend: boolean;
   resending: boolean;
   onResend: () => void;
@@ -357,9 +353,11 @@ function RecipientRow({
       <Td className="text-muted">{reasonLabel(recipient.reason)}</Td>
       <Td className="text-right tabular-nums">{recipient.attempts ?? 0}</Td>
       <Td className="whitespace-nowrap text-right text-muted">
-        {recipient.last_attempt_at
-          ? relTimeFromISO(recipient.last_attempt_at, now)
-          : m.common_never()}
+        {recipient.last_attempt_at ? (
+          <RelativeTime iso={recipient.last_attempt_at} />
+        ) : (
+          m.common_never()
+        )}
       </Td>
       <Td className="text-right">
         {canResend && recipient.status === "failed" ? (

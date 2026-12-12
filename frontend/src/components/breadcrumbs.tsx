@@ -12,29 +12,28 @@ import { Breadcrumbs as HeroUIBreadcrumbs } from "@heroui/react";
 import type { BreadcrumbStaticData } from "~/lib/breadcrumb-meta";
 import { cn } from "~/lib/cn";
 
-type BreadcrumbTitleContextValue = {
-  detailTitle: string | null;
-  setDetailTitle: (title: string | null) => void;
-};
-
-const BreadcrumbTitleContext = createContext<BreadcrumbTitleContextValue | null>(null);
+const BreadcrumbTitleContext = createContext<string | null>(null);
+const BreadcrumbSetterContext = createContext<((title: string | null) => void) | null>(null);
 
 export function BreadcrumbTitleProvider({ children }: { children: ReactNode }) {
   const [detailTitle, setDetailTitle] = useState<string | null>(null);
-  const value = useMemo(() => ({ detailTitle, setDetailTitle }), [detailTitle]);
   return (
-    <BreadcrumbTitleContext.Provider value={value}>{children}</BreadcrumbTitleContext.Provider>
+    <BreadcrumbSetterContext.Provider value={setDetailTitle}>
+      <BreadcrumbTitleContext.Provider value={detailTitle}>
+        {children}
+      </BreadcrumbTitleContext.Provider>
+    </BreadcrumbSetterContext.Provider>
   );
 }
 
 /** Syncs async page title (email, node name) into the breadcrumb trail. */
 export function SetBreadcrumbTitle({ title }: { title: string | null | undefined }) {
-  const ctx = useContext(BreadcrumbTitleContext);
+  const setDetailTitle = useContext(BreadcrumbSetterContext);
   useEffect(() => {
-    if (!ctx) return;
-    ctx.setDetailTitle(title?.trim() ? title.trim() : null);
-    return () => ctx.setDetailTitle(null);
-  }, [ctx, title]);
+    if (!setDetailTitle) return;
+    setDetailTitle(title?.trim() ? title.trim() : null);
+    return () => setDetailTitle(null);
+  }, [setDetailTitle, title]);
   return null;
 }
 
@@ -47,7 +46,7 @@ type Crumb = {
 
 function usePanelBreadcrumbItems(): Crumb[] {
   const matches = useMatches();
-  const ctx = useContext(BreadcrumbTitleContext);
+  const detailTitle = useContext(BreadcrumbTitleContext);
 
   return useMemo(() => {
     const trail: Crumb[] = [];
@@ -62,7 +61,7 @@ function usePanelBreadcrumbItems(): Crumb[] {
       const data = match.staticData as BreadcrumbStaticData | undefined;
       const segment = data!.breadcrumb!;
       const isLeaf = match.id === leafId;
-      const dynamicTitle = isLeaf ? ctx?.detailTitle : null;
+      const dynamicTitle = isLeaf ? detailTitle : null;
       // A dynamic leaf (detail page) whose async title hasn't arrived shows a
       // skeleton instead of flashing the placeholder label.
       const loading = isLeaf && segment.dynamic === true && !dynamicTitle;
@@ -77,7 +76,7 @@ function usePanelBreadcrumbItems(): Crumb[] {
     }
 
     return trail;
-  }, [ctx?.detailTitle, matches]);
+  }, [detailTitle, matches]);
 }
 
 export function BreadcrumbBar({ className }: { className?: string }) {

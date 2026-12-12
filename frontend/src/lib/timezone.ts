@@ -1,5 +1,14 @@
-import { getLocalTimeZone } from "@internationalized/date";
 import { readTimeZoneCookieValue, writeTimeZoneCookie } from "~/api/cookie";
+
+let cachedLocalTimeZone: string | null = null;
+
+/** Browser/runtime IANA timezone, cached once per session. */
+export function getLocalTimeZone(): string {
+  if (!cachedLocalTimeZone) {
+    cachedLocalTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || FALLBACK_TIME_ZONE;
+  }
+  return cachedLocalTimeZone;
+}
 
 // User-overridable display/query timezone. Mirrors the theme-preference pattern
 // (localStorage, module-level state) since the codebase keeps cross-page prefs as
@@ -28,14 +37,21 @@ let preference: TimezonePreference = null;
 let hydrated = false;
 const listeners = new Set<() => void>();
 
+const validTimeZoneCache = new Map<string, boolean>();
+
 /** Whether the runtime can resolve an IANA id; guards stale/garbage stored values. */
 export function isValidTimeZone(id: string): boolean {
+  const cached = validTimeZoneCache.get(id);
+  if (cached !== undefined) return cached;
+  let valid = false;
   try {
     new Intl.DateTimeFormat(undefined, { timeZone: id });
-    return true;
+    valid = true;
   } catch {
-    return false;
+    valid = false;
   }
+  validTimeZoneCache.set(id, valid);
+  return valid;
 }
 
 function readStored(): TimezonePreference {

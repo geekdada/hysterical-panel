@@ -6,7 +6,16 @@ import {
   toCalendarDate,
   type ZonedDateTime,
 } from "@internationalized/date";
-import { toPbDateTime, type Granularity } from "~/components/traffic";
+
+export type Granularity = "hourly" | "daily";
+
+export function toPbDateTime(d: Date): string {
+  const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+  return (
+    `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
+    `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}.${pad(d.getUTCMilliseconds(), 3)}Z`
+  );
+}
 
 export type TrafficRangeShortcut =
   | "today"
@@ -185,6 +194,12 @@ export function localRangeToUtcQuery(
   };
 }
 
+export type TrafficRangeQuery = {
+  from: string;
+  granularity: Granularity;
+  to: string;
+};
+
 export function granularityForLocalRange(range: LocalDateRange): Granularity {
   if (range.shortcut === "last-24h") return "hourly";
   if (
@@ -197,4 +212,13 @@ export function granularityForLocalRange(range: LocalDateRange): Granularity {
 
   const days = range.end.compare(range.start);
   return days <= 3 ? "hourly" : "daily";
+}
+
+export function toTrafficRangeQuery(range: LocalDateRange, tz: string): TrafficRangeQuery {
+  const { from, to } = localRangeToUtcQuery(range, tz);
+  return {
+    from,
+    granularity: granularityForLocalRange(range),
+    to,
+  };
 }

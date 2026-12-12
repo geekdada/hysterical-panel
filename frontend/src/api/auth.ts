@@ -1,10 +1,16 @@
 import {
   clearAuthCookies,
+  isTokenUsable,
   readAuthCookieValue,
   readAuthCookieValueClient,
   writeAuthCookie,
 } from "./cookie";
-import { ensureSessionFresh, wrapFetchWithSession } from "./session";
+import {
+  broadcastSessionEvent,
+  clearSessionRecoveryFailed,
+  ensureSessionFresh,
+  wrapFetchWithSession,
+} from "./session";
 import { fetchPanelConfig, resolveApiBaseUrl } from "./panel-config";
 import { localizeApiError } from "~/lib/api-error";
 import * as m from "~/paraglide/messages.js";
@@ -97,7 +103,7 @@ function parseAuth(raw: string | null | undefined): Auth | null {
   if (!raw) return null;
   try {
     const data = JSON.parse(raw) as { token?: string; record?: AuthUser };
-    if (!data.token || !data.record) return null;
+    if (!data.token || !data.record || !isTokenUsable(data.token)) return null;
     return { token: data.token, user: data.record };
   } catch {
     return null;
@@ -119,6 +125,8 @@ async function resolveAuthBase(): Promise<string> {
 
 export function storeAuthResponse(data: AuthResponse): AuthUser {
   writeAuthCookie(data.token, data.record);
+  clearSessionRecoveryFailed();
+  broadcastSessionEvent({ type: "refreshed", userId: data.record.id });
   return data.record;
 }
 
@@ -304,6 +312,8 @@ export async function confirmPasswordReset(
 
 export function clearAuth(): void {
   clearAuthCookies();
+  clearSessionRecoveryFailed();
+  broadcastSessionEvent({ type: "signed-out" });
 }
 
 function fetchAuthMethods(): Promise<AuthMethodsResponse> {

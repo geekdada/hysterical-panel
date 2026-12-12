@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type KeyboardEvent,
-  type SVGProps,
-} from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { getLocale, locales, setLocale, type Locale } from "~/paraglide/runtime";
 import * as m from "~/paraglide/messages.js";
@@ -21,12 +14,8 @@ const OPTIONS: {
 
 export function LocaleToggle() {
   const router = useRouter();
-  const [locale, setLocalLocale] = useState<Locale>("en");
+  const [locale, setLocalLocale] = useState<Locale>(getLocale);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  useEffect(() => {
-    setLocalLocale(getLocale());
-  }, []);
 
   function select(next: Locale) {
     if (!locales.includes(next)) return;

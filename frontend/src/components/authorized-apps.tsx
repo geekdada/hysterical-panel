@@ -2,26 +2,24 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@heroui/react";
 import {
-  canQueryPanelApi,
-  fetchSettings,
   PanelApiError,
   queryErrorMessage,
   queryKeys,
   revokeUserOIDCGrant,
+  settingsQueryOptions,
   userOIDCGrantsQueryOptions,
   type OIDCGrant,
 } from "~/api/queries";
 import {
   DestructiveConfirmModal,
   ErrorAlert,
+  RelativeTime,
   Section,
   TableSkeleton,
   Teaching,
 } from "~/components/ui";
 import { SettingsSectionHeader } from "~/components/settings-nav";
-import { relTimeFromISO } from "~/lib/format";
 import { formatScopes } from "~/lib/oidc-scopes";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 // Loads a User's Authorized Apps and owns the revoke flow.
@@ -94,11 +92,7 @@ export function AuthorizedAppsSection({ userId }: { userId: string }) {
 /** User detail page section, where admins manage another user's Authorized Apps. */
 export function UserAuthorizedAppsSection({ userId }: { userId: string }) {
   const state = useOIDCGrants(userId);
-  const settingsQuery = useQuery({
-    queryKey: queryKeys.settings(),
-    queryFn: fetchSettings,
-    enabled: canQueryPanelApi(),
-  });
+  const settingsQuery = useQuery(settingsQueryOptions());
   const oidcEnabled = settingsQuery.data?.oidc_enabled ?? false;
 
   // Grants survive turning the provider off, so they stay listed until revoked.
@@ -130,7 +124,6 @@ export function UserAuthorizedAppsSection({ userId }: { userId: string }) {
 }
 
 function GrantList({ state }: { state: OIDCGrantsState }) {
-  const now = useHydratedNow();
   return (
     <ul className="divide-y divide-separator">
       {state.grants.map((grant) => (
@@ -139,13 +132,17 @@ function GrantList({ state }: { state: OIDCGrantsState }) {
             <p className="truncate text-[13px] font-medium text-foreground">{grant.client_name}</p>
             <p className="mt-0.5 text-xs text-muted">{formatScopes(grant.scopes)}</p>
             <p className="mt-0.5 text-xs text-muted">
-              {grant.last_used_at
-                ? m.settings_authorized_apps_last_used({
-                    time: relTimeFromISO(grant.last_used_at, now),
-                  })
-                : m.settings_authorized_apps_authorized_at({
-                    time: relTimeFromISO(grant.created, now),
-                  })}
+              {grant.last_used_at ? (
+                <RelativeTime
+                  iso={grant.last_used_at}
+                  format={(time) => m.settings_authorized_apps_last_used({ time })}
+                />
+              ) : (
+                <RelativeTime
+                  iso={grant.created}
+                  format={(time) => m.settings_authorized_apps_authorized_at({ time })}
+                />
+              )}
             </p>
           </div>
           <Button

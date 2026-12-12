@@ -15,7 +15,6 @@ import {
   queryErrorMessage,
   queryKeys,
   resetNodeAPISecret,
-  toTrafficRangeQuery,
   updateNode,
 } from "~/api/queries";
 import { markResponsePrivate } from "~/api/ssr";
@@ -26,6 +25,7 @@ import { FiringAlertsSection } from "~/components/firing-alerts";
 import {
   defaultLocalTrafficRange,
   granularityForLocalRange,
+  toTrafficRangeQuery,
   type LocalDateRange,
 } from "~/lib/traffic-range";
 import { FALLBACK_TIME_ZONE } from "~/lib/timezone";
@@ -37,6 +37,7 @@ import {
   PageShell,
   PanelMessage,
   RailItem,
+  RelativeTime,
   Section,
   TableSkeleton,
   Td,
@@ -52,11 +53,9 @@ import {
   formatBytes,
   formatBytesPerSecond,
   formatDuration,
-  relTime,
-  relTimeFromISO,
+  formatLocaleDateTime,
 } from "~/lib/format";
 import { useActiveTimeZone } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 type Node = components["schemas"]["Node"];
@@ -77,6 +76,7 @@ export const Route = createFileRoute("/nodes/$nodeId")({
     const range = toTrafficRangeQuery(defaultLocalTrafficRange(tz), tz);
     await Promise.allSettled([
       context.queryClient.ensureQueryData(nodeOverviewQueryOptions(params.nodeId, range)),
+      context.queryClient.ensureQueryData(nodeCurrentSpeedQueryOptions(params.nodeId)),
       context.queryClient.ensureQueryData(nodeAlertsQueryOptions(params.nodeId)),
     ]);
   },
@@ -93,20 +93,10 @@ function NodeDetailPage() {
   const [trafficRange, setTrafficRange] = useState<LocalDateRange>(() =>
     defaultLocalTrafficRange(tz)
   );
-  const now = useHydratedNow();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetResult, setResetResult] = useState<NodeAPISecretReset | null>(null);
-
-  useEffect(() => {
-    setTrafficRange((current) => {
-      const next = defaultLocalTrafficRange(tz);
-      return current.start.compare(next.start) === 0 && current.end.compare(next.end) === 0
-        ? current
-        : next;
-    });
-  }, [tz]);
 
   const trafficQuery = toTrafficRangeQuery(trafficRange, tz);
   const overviewQuery = useQuery(nodeOverviewQueryOptions(nodeId, trafficQuery));
@@ -194,9 +184,9 @@ function NodeDetailPage() {
           {updatedAt !== null && (
             <span
               className="hidden tabular-nums sm:inline"
-              title={new Date(updatedAt).toLocaleString(undefined, { timeZone: tz })}
+              title={formatLocaleDateTime(updatedAt, undefined, tz)}
             >
-              {m.common_updated({ time: relTime(updatedAt, now) })}
+              <RelativeTime ms={updatedAt} format={(time) => m.common_updated({ time })} />
             </span>
           )}
           <span className="hidden h-3.5 w-px bg-border sm:block" />
@@ -222,9 +212,9 @@ function NodeDetailPage() {
         />
       ) : (
         <>
-          <DetailRail node={node} loading={loading && !node} now={now} />
+          <DetailRail node={node} loading={loading && !node} />
 
-          <FiringAlertsSection alerts={alertsQuery.data?.items ?? []} now={now} />
+          <FiringAlertsSection alerts={alertsQuery.data?.items ?? []} />
 
           {node && <NodeCurrentSpeedSection nodeId={nodeId} />}
 
@@ -313,15 +303,7 @@ const railValue = "min-w-0 truncate text-[13px] leading-5 text-foreground";
 const railMono = cn(railValue, "font-mono tabular-nums");
 const railValueRow = "flex h-5 items-center";
 
-function DetailRail({
-  node,
-  loading,
-  now,
-}: {
-  node: Node | null;
-  loading: boolean;
-  now: number | null;
-}) {
+function DetailRail({ node, loading }: { node: Node | null; loading: boolean }) {
   if (loading) {
     return (
       <div className="overflow-hidden rounded-lg border bg-surface">
@@ -369,7 +351,7 @@ function DetailRail({
         </RailItem>
         <RailItem label={m.node_rail_last_poll()} valueClassName={railValueRow}>
           <span className={railValue}>
-            {node?.last_polled_at ? relTimeFromISO(node.last_polled_at, now) : m.common_em_dash()}
+            {node?.last_polled_at ? <RelativeTime iso={node.last_polled_at} /> : m.common_em_dash()}
           </span>
         </RailItem>
         <RailItem label={m.node_rail_state()} valueClassName={railValueRow}>
@@ -909,7 +891,6 @@ function DeleteNodeModal({
 
 function StreamsSection({ nodeId }: { nodeId: string }) {
   const tz = useActiveTimeZone();
-  const now = useHydratedNow();
   const liveQuery = useQuery({
     queryKey: queryKeys.nodeLive(nodeId),
     queryFn: () => fetchNodeLive(nodeId),
@@ -941,9 +922,9 @@ function StreamsSection({ nodeId }: { nodeId: string }) {
           {fetchedAt !== null && (
             <span
               className="hidden text-xs tabular-nums text-muted sm:inline"
-              title={new Date(fetchedAt).toLocaleString(undefined, { timeZone: tz })}
+              title={formatLocaleDateTime(fetchedAt, undefined, tz)}
             >
-              {relTime(fetchedAt, now)}
+              <RelativeTime ms={fetchedAt} />
             </span>
           )}
           <Button

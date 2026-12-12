@@ -2,24 +2,25 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Button, Chip, TextArea } from "@heroui/react";
-import { clearAuth, deletePasskey, listPasskeys, type Passkey } from "~/api/auth";
+import { clearAuth, deletePasskey, type Passkey } from "~/api/auth";
 import { requireAdminOrSelf } from "~/api/guards";
 import type { components } from "~/api/schema";
 import {
-  canQueryPanelApi,
   createIgnoredConnectionIP,
-  fetchPanelConfigQuery,
   fetchUserLive,
   isNotFoundError,
   panelConfigQueryOptions,
+  pinnedAnnouncementsQueryOptions,
   queryErrorMessage,
   queryKeys,
-  toTrafficRangeQuery,
+  resourceLinksQueryOptions,
+  subscriptionTypesQueryOptions,
   updateUser,
   updateUserStatus,
   userAlertsQueryOptions,
   userCurrentSpeedQueryOptions,
   userOverviewQueryOptions,
+  userPasskeysQueryOptions,
   userSubscriptionsQueryOptions,
 } from "~/api/queries";
 import { markResponsePrivate } from "~/api/ssr";
@@ -37,6 +38,7 @@ import { IPMetaCells } from "~/components/ip-meta-cells";
 import {
   defaultLocalTrafficRange,
   granularityForLocalRange,
+  toTrafficRangeQuery,
   type LocalDateRange,
 } from "~/lib/traffic-range";
 import { FALLBACK_TIME_ZONE } from "~/lib/timezone";
@@ -49,6 +51,7 @@ import {
   PanelMessage,
   RailItem,
   RailSkeletonCell,
+  RelativeTime,
   Section,
   TableSkeleton,
   Td,
@@ -58,17 +61,10 @@ import {
 import { SetBreadcrumbTitle } from "~/components/breadcrumbs";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import {
-  formatBytes,
-  formatDuration,
-  formatLocaleDateTime,
-  relTime,
-  relTimeFromISO,
-} from "~/lib/format";
+import { formatBytes, formatDuration, formatLocaleDateTime } from "~/lib/format";
 import { cn } from "~/lib/cn";
 import { defaultDashboardSearch } from "~/lib/dashboard-search";
 import { useActiveTimeZone } from "~/lib/use-timezone";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 type PanelUser = components["schemas"]["PanelUser"];
@@ -87,22 +83,28 @@ export const Route = createFileRoute("/users/$userId")({
     markResponsePrivate();
     const tz = context.timeZone ?? FALLBACK_TIME_ZONE;
     const range = toTrafficRangeQuery(defaultLocalTrafficRange(tz), tz);
+    const isAdmin = context.auth?.user.role === "admin";
     await Promise.allSettled([
       context.queryClient.ensureQueryData(userOverviewQueryOptions(params.userId, range)),
       context.queryClient.ensureQueryData(userSubscriptionsQueryOptions(params.userId)),
-      context.queryClient.ensureQueryData(panelConfigQueryOptions()),
-      context.auth?.user.role === "admin"
-        ? context.queryClient.ensureQueryData(userAlertsQueryOptions(params.userId))
-        : null,
+      context.queryClient.ensureQueryData(userCurrentSpeedQueryOptions(params.userId)),
+      context.queryClient.ensureQueryData(pinnedAnnouncementsQueryOptions()),
+      context.queryClient.ensureQueryData(resourceLinksQueryOptions()),
+      ...(isAdmin
+        ? [
+            context.queryClient.ensureQueryData(userAlertsQueryOptions(params.userId)),
+            context.queryClient.ensureQueryData(subscriptionTypesQueryOptions()),
+          ]
+        : []),
     ]);
   },
   component: AccountDetailPage,
 });
 
 /** Admin-only: the User already sees their remaining allowance and end date. */
-function UserAlertsSection({ userId, now }: { userId: string; now: number | null }) {
+function UserAlertsSection({ userId }: { userId: string }) {
   const alertsQuery = useQuery(userAlertsQueryOptions(userId));
-  return <FiringAlertsSection alerts={alertsQuery.data?.items ?? []} now={now} />;
+  return <FiringAlertsSection alerts={alertsQuery.data?.items ?? []} />;
 }
 
 function AccountDetailPage() {
@@ -116,16 +118,6 @@ function AccountDetailPage() {
   const [trafficRange, setTrafficRange] = useState<LocalDateRange>(() =>
     defaultLocalTrafficRange(tz)
   );
-  const now = useHydratedNow();
-
-  useEffect(() => {
-    setTrafficRange((current) => {
-      const next = defaultLocalTrafficRange(tz);
-      return current.start.compare(next.start) === 0 && current.end.compare(next.end) === 0
-        ? current
-        : next;
-    });
-  }, [tz]);
 
   const trafficQuery = toTrafficRangeQuery(trafficRange, tz);
   const overviewQuery = useQuery(userOverviewQueryOptions(userId, trafficQuery));
@@ -156,9 +148,9 @@ function AccountDetailPage() {
           {updatedAt !== null && (
             <span
               className="hidden tabular-nums sm:inline"
-              title={new Date(updatedAt).toLocaleString(undefined, { timeZone: tz })}
+              title={formatLocaleDateTime(updatedAt, undefined, tz)}
             >
-              {m.common_updated({ time: relTime(updatedAt, now) })}
+              <RelativeTime ms={updatedAt} format={(time) => m.common_updated({ time })} />
             </span>
           )}
           <span className="hidden h-3.5 w-px bg-border sm:block" />
@@ -190,9 +182,9 @@ function AccountDetailPage() {
         />
       ) : (
         <>
-          <AccountRail user={user} loading={loading && !user} now={now} />
+          <AccountRail user={user} loading={loading && !user} />
 
-          {isAdmin && user && <UserAlertsSection userId={userId} now={now} />}
+          {isAdmin && user && <UserAlertsSection userId={userId} />}
 
           <PinnedAnnouncements />
 
@@ -220,7 +212,6 @@ function AccountDetailPage() {
           {user && (
             <RecentConnectionsSection
               rows={user.recent_connections ?? []}
-              now={now}
               isAdmin={isAdmin}
               userId={userId}
             />
@@ -245,37 +236,79 @@ function AccountDetailPage() {
   );
 }
 
-function AccountRail({
-  user,
-  loading,
-  now,
-}: {
-  user: UserDetail | null;
-  loading: boolean;
-  now: number | null;
-}) {
+// Single 40-track desktop grid (lcm of 8, 4, 5) keeps exact 1:1.5:1.5 / 4-col / 5-col rows at md+
+// while flowing all 12 cells into a clean 2x6 grid on medium phones.
+const accountRailGrid =
+  "grid grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border min-[375px]:grid-cols-2 md:grid-cols-40";
+const accountRailCol10 = "bg-surface md:col-span-10";
+const accountRailCol15 = "bg-surface md:col-span-15";
+const accountRailCol8 = "bg-surface md:col-span-8";
+
+function AccountRail({ user, loading }: { user: UserDetail | null; loading: boolean }) {
   const tz = useActiveTimeZone();
   if (loading) {
     return (
-      <div className="overflow-hidden rounded-lg border bg-surface">
-        <div className="grid divide-y divide-border md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)] md:divide-x md:divide-y-0">
-          <RailSkeletonCell labelClassName="max-w-14" valueClassName="max-w-36" />
-          <RailSkeletonCell labelClassName="max-w-16" valueClassName="max-w-44" />
-          <RailSkeletonCell labelClassName="max-w-20" valueClassName="max-w-48" />
-        </div>
-        <div className="grid border-t border-border divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0">
-          <RailSkeletonCell labelClassName="max-w-24" valueClassName="max-w-28" />
-          <RailSkeletonCell labelClassName="max-w-10" valueClassName="max-w-24" />
-          <RailSkeletonCell labelClassName="max-w-10" valueClassName="max-w-24" />
-          <RailSkeletonCell labelClassName="max-w-16" valueClassName="max-w-24" />
-        </div>
-        <div className="grid border-t border-border divide-y divide-border md:grid-cols-5 md:divide-x md:divide-y-0">
-          <RailSkeletonCell labelClassName="max-w-12" valueClassName="max-w-16" />
-          <RailSkeletonCell labelClassName="max-w-14" valueClassName="max-w-20" />
-          <RailSkeletonCell labelClassName="max-w-24" valueClassName="max-w-24" />
-          <RailSkeletonCell labelClassName="max-w-24" valueClassName="max-w-24" />
-          <RailSkeletonCell labelClassName="max-w-24" valueClassName="max-w-24" />
-        </div>
+      <div className={accountRailGrid}>
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-14"
+          valueClassName="max-w-36"
+        />
+        <RailSkeletonCell
+          className={accountRailCol15}
+          labelClassName="max-w-16"
+          valueClassName="max-w-44"
+        />
+        <RailSkeletonCell
+          className={accountRailCol15}
+          labelClassName="max-w-20"
+          valueClassName="max-w-48"
+        />
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-24"
+          valueClassName="max-w-28"
+        />
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-10"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-10"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-16"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-12"
+          valueClassName="max-w-16"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-14"
+          valueClassName="max-w-20"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-24"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-24"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-24"
+          valueClassName="max-w-24"
+        />
       </div>
     );
   }
@@ -286,125 +319,120 @@ function AccountRail({
   const usedRx = user?.used_rx ?? 0;
 
   return (
-    <div className="overflow-hidden rounded-lg border bg-surface">
-      <div className="grid divide-y divide-border md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)] md:divide-x md:divide-y-0">
-        <RailItem label={m.user_rail_id()}>
-          <div className="group/key flex min-w-0 items-center gap-1.5">
-            <span className="block min-w-0 truncate font-mono text-[13px] text-foreground">
-              {user?.id || m.common_em_dash()}
-            </span>
-            {user?.id && <CopyButton value={user.id} label={m.common_copy_user_id()} />}
-          </div>
-        </RailItem>
-        <RailItem label={m.user_rail_email()}>
-          <div className="group/key flex min-w-0 items-center gap-1.5">
-            <span
-              className="block min-w-0 truncate font-mono text-[13px] text-foreground"
-              title={user?.email || ""}
-            >
-              {user?.email || m.common_em_dash()}
-            </span>
-            {user?.email && <CopyButton value={user.email} label={m.common_copy_email()} />}
-          </div>
-        </RailItem>
-        <RailItem label={m.user_rail_auth_key()}>
-          <div className="group/key flex min-w-0 items-center gap-1.5">
-            <span className="block min-w-0 truncate font-mono text-[13px] text-foreground">
-              {user?.auth_string || m.common_em_dash()}
-            </span>
-            {user?.auth_string && (
-              <CopyButton value={user.auth_string} label={m.common_copy_auth_key()} />
-            )}
-          </div>
-        </RailItem>
-      </div>
-      <div className="grid border-t border-border divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0">
-        <RailItem label={m.user_rail_used_total()}>
-          <span className="font-mono text-[13px] tabular-nums">{formatBytes(usedTx + usedRx)}</span>
-        </RailItem>
-        <RailItem label={m.common_th_tx()}>
-          <span className="font-mono text-[13px] tabular-nums">
-            <span className="text-muted">↑</span> {formatBytes(usedTx)}
+    <div className={accountRailGrid}>
+      <RailItem className={accountRailCol10} label={m.user_rail_id()}>
+        <div className="group/key flex min-w-0 items-center gap-1.5">
+          <span className="block min-w-0 truncate font-mono text-[13px] text-foreground">
+            {user?.id || m.common_em_dash()}
           </span>
-        </RailItem>
-        <RailItem label={m.common_th_rx()}>
-          <span className="font-mono text-[13px] tabular-nums">
-            <span className="text-muted">↓</span> {formatBytes(usedRx)}
-          </span>
-        </RailItem>
-        <RailItem
-          label={m.user_rail_online_connections()}
-          hint={m.user_rail_online_connections_hint()}
-        >
-          <span className="text-[13px] tabular-nums">
-            {user?.online_devices == null ? m.common_em_dash() : user.online_devices}
-          </span>
-        </RailItem>
-      </div>
-      <div className="grid border-t border-border divide-y divide-border md:grid-cols-5 md:divide-x md:divide-y-0">
-        <RailItem label={m.common_role()}>
-          <span className="font-mono text-[13px] text-foreground">
-            {user?.role || m.common_em_dash()}
-          </span>
-        </RailItem>
-        <RailItem label={m.common_status()}>
-          <div className="flex flex-wrap items-center gap-2">
-            <Chip
-              size="sm"
-              variant="soft"
-              color={active ? "success" : "default"}
-              className="capitalize"
-            >
-              {active ? m.common_active() : m.common_disabled()}
-            </Chip>
-            {user && !user.subscription_required && (
-              <Chip size="sm" variant="soft">
-                {m.subscription_legacy()}
-              </Chip>
-            )}
-          </div>
-        </RailItem>
-        <RailItem label={m.user_rail_last_connect()}>
+          {user?.id && <CopyButton value={user.id} label={m.common_copy_user_id()} />}
+        </div>
+      </RailItem>
+      <RailItem className={accountRailCol15} label={m.user_rail_email()}>
+        <div className="group/key flex min-w-0 items-center gap-1.5">
           <span
-            className="text-[13px] tabular-nums"
-            title={
-              user?.last_connected_at
-                ? new Date(user.last_connected_at).toLocaleString(undefined, { timeZone: tz })
-                : undefined
-            }
+            className="block min-w-0 truncate font-mono text-[13px] text-foreground"
+            title={user?.email || ""}
           >
-            {user?.last_connected_at
-              ? relTimeFromISO(user.last_connected_at, now)
-              : m.common_never()}
+            {user?.email || m.common_em_dash()}
           </span>
-        </RailItem>
-        <RailItem label={m.user_rail_last_login()}>
-          <span className="text-[13px] tabular-nums">
-            {user?.last_login_at
-              ? formatLocaleDateTime(new Date(user.last_login_at).getTime(), undefined, tz)
-              : m.common_never()}
+          {user?.email && <CopyButton value={user.email} label={m.common_copy_email()} />}
+        </div>
+      </RailItem>
+      <RailItem className={accountRailCol15} label={m.user_rail_auth_key()}>
+        <div className="group/key flex min-w-0 items-center gap-1.5">
+          <span className="block min-w-0 truncate font-mono text-[13px] text-foreground">
+            {user?.auth_string || m.common_em_dash()}
           </span>
-        </RailItem>
-        <RailItem label={m.user_rail_created()}>
-          <span className="text-[13px] tabular-nums">
-            {user?.created
-              ? formatLocaleDateTime(new Date(user.created).getTime(), undefined, tz)
-              : m.common_em_dash()}
-          </span>
-        </RailItem>
-      </div>
+          {user?.auth_string && (
+            <CopyButton value={user.auth_string} label={m.common_copy_auth_key()} />
+          )}
+        </div>
+      </RailItem>
+      <RailItem className={accountRailCol10} label={m.user_rail_used_total()}>
+        <span className="font-mono text-[13px] tabular-nums">{formatBytes(usedTx + usedRx)}</span>
+      </RailItem>
+      <RailItem className={accountRailCol10} label={m.common_th_tx()}>
+        <span className="font-mono text-[13px] tabular-nums">
+          <span className="text-muted">↑</span> {formatBytes(usedTx)}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol10} label={m.common_th_rx()}>
+        <span className="font-mono text-[13px] tabular-nums">
+          <span className="text-muted">↓</span> {formatBytes(usedRx)}
+        </span>
+      </RailItem>
+      <RailItem
+        className={accountRailCol10}
+        label={m.user_rail_online_connections()}
+        hint={m.user_rail_online_connections_hint()}
+      >
+        <span className="text-[13px] tabular-nums">
+          {user?.online_devices == null ? m.common_em_dash() : user.online_devices}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.common_role()}>
+        <span className="font-mono text-[13px] text-foreground">
+          {user?.role || m.common_em_dash()}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.common_status()}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip
+            size="sm"
+            variant="soft"
+            color={active ? "success" : "default"}
+            className="capitalize"
+          >
+            {active ? m.common_active() : m.common_disabled()}
+          </Chip>
+          {user && !user.subscription_required && (
+            <Chip size="sm" variant="soft">
+              {m.subscription_legacy()}
+            </Chip>
+          )}
+        </div>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.user_rail_last_connect()}>
+        <span
+          className="text-[13px] tabular-nums"
+          title={
+            user?.last_connected_at
+              ? formatLocaleDateTime(Date.parse(user.last_connected_at), undefined, tz)
+              : undefined
+          }
+        >
+          {user?.last_connected_at ? (
+            <RelativeTime iso={user.last_connected_at} />
+          ) : (
+            m.common_never()
+          )}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.user_rail_last_login()}>
+        <span className="text-[13px] tabular-nums">
+          {user?.last_login_at
+            ? formatLocaleDateTime(new Date(user.last_login_at).getTime(), undefined, tz)
+            : m.common_never()}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.user_rail_created()}>
+        <span className="text-[13px] tabular-nums">
+          {user?.created
+            ? formatLocaleDateTime(new Date(user.created).getTime(), undefined, tz)
+            : m.common_em_dash()}
+        </span>
+      </RailItem>
     </div>
   );
 }
 
 function RecentConnectionsSection({
   rows,
-  now,
   isAdmin,
   userId,
 }: {
   rows: NonNullable<PanelUser["recent_connections"]>;
-  now: number | null;
   isAdmin: boolean;
   userId: string;
 }) {
@@ -452,13 +480,15 @@ function RecentConnectionsSection({
                       <span
                         title={
                           row.last_seen_at
-                            ? new Date(row.last_seen_at).toLocaleString(undefined, { timeZone: tz })
+                            ? formatLocaleDateTime(Date.parse(row.last_seen_at), undefined, tz)
                             : undefined
                         }
                       >
-                        {row.last_seen_at
-                          ? relTimeFromISO(row.last_seen_at, now)
-                          : m.common_em_dash()}
+                        {row.last_seen_at ? (
+                          <RelativeTime iso={row.last_seen_at} />
+                        ) : (
+                          m.common_em_dash()
+                        )}
                       </span>
                     </Td>
                     {isAdmin && (
@@ -666,17 +696,11 @@ function ManageSection({ userId, user }: { userId: string; user: UserDetail }) {
 function PasskeysSection({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
   const passkeysKey = ["panel", "users", userId, "passkeys"] as const;
-  const configQuery = useQuery({
-    queryKey: queryKeys.config(),
-    queryFn: fetchPanelConfigQuery,
-    enabled: canQueryPanelApi(),
-    staleTime: Infinity,
-  });
+  const configQuery = useQuery(panelConfigQueryOptions());
   const enabled = configQuery.data?.passkeys_enabled ?? false;
   const passkeysQuery = useQuery({
-    queryKey: passkeysKey,
-    queryFn: () => listPasskeys(userId),
-    enabled: canQueryPanelApi() && enabled,
+    ...userPasskeysQueryOptions(userId),
+    enabled,
   });
   const deleteMutation = useMutation({
     mutationFn: ({ passkeyId }: { passkeyId: string }) => deletePasskey(userId, passkeyId),
@@ -733,7 +757,6 @@ function PasskeysTable({
   deletingId?: string;
   onDelete: (passkey: Passkey) => void;
 }) {
-  const now = useHydratedNow();
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-[13px]">
@@ -772,9 +795,11 @@ function PasskeysTable({
                 </span>
               </Td>
               <Td className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-muted">
-                {passkey.last_used_at
-                  ? relTimeFromISO(passkey.last_used_at, now)
-                  : m.common_never()}
+                {passkey.last_used_at ? (
+                  <RelativeTime iso={passkey.last_used_at} />
+                ) : (
+                  m.common_never()
+                )}
               </Td>
               <Td className="text-right">
                 <Button
@@ -928,7 +953,6 @@ function UserCurrentSpeedSection({ userId, isAdmin }: { userId: string; isAdmin:
 
 function LiveSection({ userId }: { userId: string }) {
   const tz = useActiveTimeZone();
-  const now = useHydratedNow();
   const liveQuery = useQuery({
     queryKey: queryKeys.userLive(userId),
     queryFn: () => fetchUserLive(userId),
@@ -961,9 +985,9 @@ function LiveSection({ userId }: { userId: string }) {
           {fetchedAt !== null && (
             <span
               className="hidden text-xs tabular-nums text-muted sm:inline"
-              title={new Date(fetchedAt).toLocaleString(undefined, { timeZone: tz })}
+              title={formatLocaleDateTime(fetchedAt, undefined, tz)}
             >
-              {relTime(fetchedAt, now)}
+              <RelativeTime ms={fetchedAt} />
             </span>
           )}
           <Button

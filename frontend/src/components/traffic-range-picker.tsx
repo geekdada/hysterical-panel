@@ -43,13 +43,21 @@ const CALENDAR_CELL =
 const TRIGGER =
   "inline-flex h-8 w-full min-w-0 items-center gap-1.5 border bg-surface px-2.5 font-mono text-[11px] tabular-nums text-foreground transition-colors duration-150 hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus sm:w-auto sm:max-w-[min(100%,16rem)]";
 
+const rangeFormatters = new Map<string, DateFormatter>();
+
 function rangeLabelFormatter(locale: string, tz: string) {
-  return new DateFormatter(locale, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: tz,
-  });
+  const key = `${locale}|${tz}`;
+  let formatter = rangeFormatters.get(key);
+  if (!formatter) {
+    formatter = new DateFormatter(locale, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: tz,
+    });
+    rangeFormatters.set(key, formatter);
+  }
+  return formatter;
 }
 
 function formatTriggerRange(range: LocalDateRange, locale: string, tz: string): string {

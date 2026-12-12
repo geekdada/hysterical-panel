@@ -22,6 +22,7 @@ import {
   LabeledSwitch,
   PageShell,
   PanelMessage,
+  RelativeTime,
   Section,
   TableSkeleton,
   Td,
@@ -29,8 +30,7 @@ import {
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
-import { formatLocaleCount, formatLocaleDateTime, relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
+import { formatLocaleCount, formatLocaleDateTime } from "~/lib/format";
 import * as m from "~/paraglide/messages.js";
 
 export const Route = createFileRoute("/invitations")({
@@ -52,7 +52,6 @@ export const Route = createFileRoute("/invitations")({
 function InvitationsPage() {
   const { auth } = Route.useRouteContext();
   const queryClient = useQueryClient();
-  const now = useHydratedNow(30_000);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingInvitation, setPendingInvitation] = useState<{ id: string; code: string } | null>(
     null
@@ -175,7 +174,6 @@ function InvitationsPage() {
                   <InvitationRow
                     key={inv.id}
                     inv={inv}
-                    now={now}
                     onDelete={() => handleDeleteRequest(inv.id ?? "", inv.code ?? "")}
                   />
                 ))}
@@ -202,15 +200,7 @@ function InvitationsPage() {
   );
 }
 
-function InvitationRow({
-  inv,
-  now,
-  onDelete,
-}: {
-  inv: Invitation;
-  now: number | null;
-  onDelete: () => void;
-}) {
+function InvitationRow({ inv, onDelete }: { inv: Invitation; onDelete: () => void }) {
   const used = inv.used_count ?? 0;
   const uses =
     inv.max_uses && inv.max_uses > 0
@@ -228,7 +218,11 @@ function InvitationRow({
       <Td className="text-muted">{inv.email || m.common_em_dash()}</Td>
       <Td className="tabular-nums">{uses}</Td>
       <Td className="text-muted">
-        {inv.expires_at ? relTimeFromISO(inv.expires_at, now) : m.common_never()}
+        {inv.expires_at ? (
+          <RelativeTime iso={inv.expires_at} intervalMs={30_000} />
+        ) : (
+          m.common_never()
+        )}
       </Td>
       <Td>
         <div className="flex items-center justify-end gap-1">

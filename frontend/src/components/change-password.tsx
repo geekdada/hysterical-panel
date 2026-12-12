@@ -2,13 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useForm } from "@tanstack/react-form";
 import { Button, FieldError, Input, Label, Modal, TextField, toast } from "@heroui/react";
-import { listPasskeys } from "~/api/auth";
 import {
-  canQueryPanelApi,
   changeOwnPassword,
-  fetchPanelConfigQuery,
+  panelConfigQueryOptions,
   queryErrorMessage,
-  queryKeys,
+  userPasskeysQueryOptions,
 } from "~/api/queries";
 import { SettingsSectionHeader } from "~/components/settings-nav";
 import { ErrorAlert } from "~/components/ui";
@@ -41,17 +39,11 @@ export function PasswordSection({ userId }: { userId: string }) {
 
 // Shares the passkeys section's cache, so it costs no extra request.
 function useHasPasskeys(userId: string): boolean {
-  const configQuery = useQuery({
-    queryKey: queryKeys.config(),
-    queryFn: fetchPanelConfigQuery,
-    enabled: canQueryPanelApi(),
-    staleTime: Infinity,
-  });
+  const configQuery = useQuery(panelConfigQueryOptions());
   const enabled = configQuery.data?.passkeys_enabled ?? false;
   const passkeysQuery = useQuery({
-    queryKey: queryKeys.userPasskeys(userId),
-    queryFn: () => listPasskeys(userId),
-    enabled: canQueryPanelApi() && enabled,
+    ...userPasskeysQueryOptions(userId),
+    enabled,
   });
   return enabled && (passkeysQuery.data?.length ?? 0) > 0;
 }

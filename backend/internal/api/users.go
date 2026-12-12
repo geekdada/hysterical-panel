@@ -270,7 +270,7 @@ func (h *Handlers) updateUser(e *core.RequestEvent) error {
 		currentAuthString = *nextAuthString
 	}
 	if nextAuthString != nil || (wasActive && u.GetString("status") == "disabled") {
-		go h.kickUser(u.Id)
+		h.KickAsync(u.Id)
 	}
 	ignored := h.loadIgnoredConnectionIPSet()
 	public := publicUser(u, currentAuthString, h.ipLookup, ignored)
@@ -315,7 +315,7 @@ func (h *Handlers) resetUserAuthString(e *core.RequestEvent) error {
 	}); err != nil {
 		return apis.NewBadRequestError("failed to reset auth key", err)
 	}
-	go h.kickUser(u.Id)
+	h.KickAsync(u.Id)
 	ignored := h.loadIgnoredConnectionIPSet()
 	return ok(e, publicUser(u, authString, h.ipLookup, ignored))
 }

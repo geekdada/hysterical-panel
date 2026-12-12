@@ -13,13 +13,12 @@ import {
   ErrorAlert,
   PageShell,
   PanelMessage,
+  RelativeTime,
   TableSkeleton,
   Td,
   Th,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
-import { relTimeFromISO } from "~/lib/format";
-import { useHydratedNow } from "~/lib/use-hydrated-now";
 import * as m from "~/paraglide/messages.js";
 
 export const Route = createFileRoute("/settings/announcements/")({
@@ -35,7 +34,6 @@ export const Route = createFileRoute("/settings/announcements/")({
 function ManageAnnouncementsPage() {
   const { auth } = Route.useRouteContext();
   const navigate = useNavigate();
-  const now = useHydratedNow();
   const query = useQuery(managedAnnouncementsQueryOptions());
   const announcements = query.data ?? [];
 
@@ -80,7 +78,7 @@ function ManageAnnouncementsPage() {
               </thead>
               <tbody className="divide-y divide-separator">
                 {announcements.map((announcement) => (
-                  <AnnouncementRow key={announcement.id} announcement={announcement} now={now} />
+                  <AnnouncementRow key={announcement.id} announcement={announcement} />
                 ))}
               </tbody>
             </table>
@@ -91,13 +89,7 @@ function ManageAnnouncementsPage() {
   );
 }
 
-function AnnouncementRow({
-  announcement,
-  now,
-}: {
-  announcement: ManagedAnnouncement;
-  now: number | null;
-}) {
+function AnnouncementRow({ announcement }: { announcement: ManagedAnnouncement }) {
   return (
     // The link's ::after overlay makes the whole row one click target.
     <tr className="relative cursor-pointer transition-colors duration-150 hover:bg-surface-secondary has-[a:focus-visible]:bg-surface-secondary">
@@ -123,7 +115,7 @@ function AnnouncementRow({
         </span>
       </Td>
       <Td className="whitespace-nowrap text-right text-muted">
-        {relTimeFromISO(announcement.created, now)}
+        <RelativeTime iso={announcement.created} />
       </Td>
     </tr>
   );

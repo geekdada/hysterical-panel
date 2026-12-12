@@ -4,6 +4,8 @@ export type ThemePreference = "light" | "dark" | "system";
 // __root.tsx — that script runs before the bundle loads and can't import here.
 export const THEME_STORAGE_KEY = "hp:theme";
 
+const listeners = new Set<() => void>();
+
 /** Read the saved preference, defaulting to "system" (SSR-safe). */
 export function readThemePreference(): ThemePreference {
   if (typeof localStorage === "undefined") return "system";
@@ -36,4 +38,12 @@ export function setThemePreference(pref: ThemePreference): void {
     // Storage unavailable (private mode / disabled) — still apply for this session.
   }
   applyThemePreference(pref);
+  for (const listener of listeners) listener();
 }
+
+export function subscribeTheme(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export const getThemeServerSnapshot = (): ThemePreference => "system";

@@ -4,6 +4,7 @@ import type { OpenAPI3, SchemaObject } from "openapi-typescript";
 import { type ReactNode } from "react";
 import { requireAdmin } from "~/api/guards";
 import { managementApiSpecQueryOptions } from "~/api/queries";
+import { markResponsePrivate } from "~/api/ssr";
 import { usePanelApiOrigin } from "~/lib/use-panel-api-origin";
 import { exampleText, groupOperations, resolveRef } from "~/lib/openapi-doc";
 import { CodeBlock, OpenApiOperation } from "~/components/openapi-operation";
@@ -17,6 +18,12 @@ export const Route = createFileRoute("/settings/management-api")({
   staticData: breadcrumbStaticData({
     label: () => m.mgmt_api_title(),
   }),
+  loader: async ({ context }) => {
+    markResponsePrivate();
+    await context.queryClient
+      .ensureQueryData(managementApiSpecQueryOptions())
+      .catch(() => undefined);
+  },
   component: ManagementApiDocsPage,
 });
 
