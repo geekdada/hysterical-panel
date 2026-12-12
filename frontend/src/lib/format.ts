@@ -43,12 +43,34 @@ function getDateTimeFormatter(locale: string, tz?: string): Intl.DateTimeFormat 
   return formatter;
 }
 
+export type FormattedByteParts = {
+  value: string;
+  unit: string;
+};
+
+export function formatBytesParts(bytes: number, locale = intlLocale()): FormattedByteParts {
+  const safe = Math.max(0, bytes);
+  if (safe < 1) return { value: "0", unit: BYTE_UNITS[0] };
+  const i = Math.min(Math.floor(Math.log(safe) / Math.log(1024)), BYTE_UNITS.length - 1);
+  const val = safe / 1024 ** i;
+  return {
+    value: getNumberFormatter(locale, i === 0 ? 0 : 1).format(val),
+    unit: BYTE_UNITS[i] ?? BYTE_UNITS[0],
+  };
+}
+
+export function formatBytesPerSecondParts(
+  bytesPerSecond: number,
+  locale = intlLocale()
+): FormattedByteParts {
+  const { value, unit } = formatBytesParts(bytesPerSecond, locale);
+  return { value, unit: `${unit}/s` };
+}
+
 export function formatBytes(bytes: number, locale = intlLocale()): string {
   if (bytes === 0) return m.format_bytes_zero();
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), BYTE_UNITS.length - 1);
-  const val = bytes / 1024 ** i;
-  const formatted = getNumberFormatter(locale, i === 0 ? 0 : 1).format(val);
-  return `${formatted} ${BYTE_UNITS[i]}`;
+  const { value, unit } = formatBytesParts(bytes, locale);
+  return `${value} ${unit}`;
 }
 
 export function formatBytesPerSecond(bytesPerSecond: number, locale = intlLocale()): string {

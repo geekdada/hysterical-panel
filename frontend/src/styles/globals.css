@@ -362,3 +362,15 @@ html[data-theme] {
   color: var(--field-placeholder);
   pointer-events: none;
 }
+
+/* Four-edge fade mask for embedded sparklines so curves blend into any surface theme. */
+.sparkline-fade-mask {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, black 20%, black 88%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, black 16%, black 84%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, black 20%, black 88%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, black 16%, black 84%, transparent 100%);
+  mask-composite: intersect;
+}

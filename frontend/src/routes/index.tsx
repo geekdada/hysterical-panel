@@ -36,7 +36,17 @@ import {
   Th,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
-import { formatBytes, formatBytesPerSecond, formatLocaleDateTime } from "~/lib/format";
+import { SpeedSparkline } from "~/components/speed-sparkline";
+import {
+  formatBytes,
+  formatBytesParts,
+  formatBytesPerSecond,
+  formatBytesPerSecondParts,
+  formatLocaleDateTime,
+  type FormattedByteParts,
+} from "~/lib/format";
+import { useAnimatedNumber } from "~/lib/use-animated-number";
+import { useSpeedHistory } from "~/lib/use-speed-history";
 import {
   defaultLocalTrafficRange,
   toTrafficRangeQuery,
@@ -195,6 +205,19 @@ function DashboardPage() {
   const hasCriticalAlerts = (alertSummaryQuery.data?.critical ?? 0) > 0;
   const totalTx = panelTraffic?.total?.tx ?? 0;
   const totalRx = panelTraffic?.total?.rx ?? 0;
+  const totalTxSpeed = enabledNodes.reduce((sum, n) => sum + (n.current_tx_speed ?? 0), 0);
+  const totalRxSpeed = enabledNodes.reduce((sum, n) => sum + (n.current_rx_speed ?? 0), 0);
+  const speedSamples = useSpeedHistory({
+    enabled: !nodesLoading && !nodesError,
+    rx: totalRxSpeed,
+    tx: totalTxSpeed,
+    updatedAt: nodesQuery.dataUpdatedAt,
+  });
+  const displayTxSpeed = Math.round(useAnimatedNumber(totalTxSpeed));
+  const displayRxSpeed = Math.round(useAnimatedNumber(totalRxSpeed));
+  const txSpeedParts = formatBytesPerSecondParts(displayTxSpeed);
+  const rxSpeedParts = formatBytesPerSecondParts(displayRxSpeed);
+  const totalTrafficParts = formatBytesParts(totalTx + totalRx);
 
   return (
     <PageShell
@@ -236,7 +259,7 @@ function DashboardPage() {
       ) : null}
 
       {/* Summary rail: one connected strip, not free-floating metric cards. */}
-      <div className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border bg-surface sm:flex-row sm:divide-x sm:divide-y-0">
+      <div className="grid grid-cols-1 overflow-hidden rounded-lg border border-border bg-surface sm:grid-cols-2 lg:grid-cols-[minmax(0,0.6fr)_minmax(0,0.6fr)_minmax(0,1.65fr)_minmax(0,1.15fr)]">
         <Stat
           label={m.nav_nodes()}
           loading={nodesLoading}
@@ -252,6 +275,7 @@ function DashboardPage() {
           }
         />
         <Stat
+          className="border-t border-border sm:border-t-0 sm:border-l"
           label={m.nav_users_label()}
           loading={usersLoading}
           value={usersError ? "—" : (userStats?.total ?? 0)}
@@ -261,10 +285,45 @@ function DashboardPage() {
           {usersError ? <span className="text-danger">{m.common_unavailable()}</span> : null}
         </Stat>
         <Stat
+          className="border-t border-border lg:border-t-0 lg:border-l"
+          label={m.dashboard_live_speed()}
+          loading={nodesLoading}
+          wideSkeleton
+          valueClassName="flex w-full flex-wrap items-baseline gap-x-3.5 gap-y-0.5 pr-[34%]"
+          value={
+            nodesError ? (
+              "—"
+            ) : (
+              <>
+                <span className="inline-flex items-baseline whitespace-nowrap">
+                  <span className="mr-1 font-mono text-xs font-normal text-muted">↑</span>
+                  <FormattedMetric parts={txSpeedParts} />
+                </span>
+                <span className="inline-flex items-baseline whitespace-nowrap">
+                  <span className="mr-1 font-mono text-xs font-normal text-accent">↓</span>
+                  <FormattedMetric parts={rxSpeedParts} />
+                </span>
+              </>
+            )
+          }
+          overlay={
+            !nodesLoading && !nodesError ? (
+              <SpeedSparkline
+                samples={speedSamples}
+                className="absolute right-0 bottom-0 h-14 w-1/3"
+              />
+            ) : null
+          }
+        >
+          {nodesError ? <span className="text-danger">{m.common_unavailable()}</span> : null}
+        </Stat>
+        <Stat
+          className="border-t border-border sm:border-l lg:border-t-0"
           label={m.nav_traffic()}
           loading={trafficLoading}
+          wideSkeleton
           refreshing={trafficQuery.isPlaceholderData}
-          value={trafficError ? "—" : formatBytes(totalTx + totalRx)}
+          value={trafficError ? "—" : <FormattedMetric parts={totalTrafficParts} />}
           headerAction={<TrafficPeriodToggle value={trafficPeriod} onChange={setTrafficPeriod} />}
         >
           {trafficError ? (
@@ -356,22 +415,39 @@ function TrafficPeriodToggle({
   );
 }
 
+function FormattedMetric({ parts }: { parts: FormattedByteParts }) {
+  return (
+    <>
+      {parts.value}
+      <span className="ml-1 font-mono text-xs font-normal text-muted">{parts.unit}</span>
+    </>
+  );
+}
+
 function Stat({
+  className,
   label,
   value,
+  valueClassName,
   loading,
+  wideSkeleton = false,
   refreshing = false,
   children,
   headerAction,
+  overlay,
   href,
   linkSearch,
 }: {
+  className?: string;
   label: string;
   value: ReactNode;
+  valueClassName?: string;
   loading: boolean;
+  wideSkeleton?: boolean;
   refreshing?: boolean;
   children?: ReactNode;
   headerAction?: ReactNode;
+  overlay?: ReactNode;
   href?: string;
   linkSearch?: UsersListSearch;
 }) {
@@ -379,7 +455,7 @@ function Stat({
     <div className="text-[11px] font-medium uppercase tracking-wider text-muted">{label}</div>
   );
   const body = loading ? (
-    <StatSkeleton wide={label === m.nav_traffic()} withDetail={Boolean(children)} />
+    <StatSkeleton wide={wideSkeleton} withDetail={Boolean(children)} />
   ) : (
     <div
       className={cn(
@@ -388,7 +464,14 @@ function Stat({
       )}
     >
       <div className="mt-0.5 flex items-baseline gap-2">
-        <span className="whitespace-nowrap text-xl font-semibold tabular-nums">{value}</span>
+        <span
+          className={cn(
+            "text-xl font-semibold tabular-nums",
+            valueClassName ?? "whitespace-nowrap"
+          )}
+        >
+          {value}
+        </span>
       </div>
       {children && (
         <div className="mt-1 whitespace-nowrap text-xs tabular-nums text-muted">{children}</div>
@@ -402,7 +485,10 @@ function Stat({
       <Link
         to={href}
         search={linkSearch}
-        className="group relative flex-1 px-4 py-3 transition-colors duration-150 hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+        className={cn(
+          "group relative bg-surface px-4 py-3 transition-colors duration-150 hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus",
+          className
+        )}
       >
         <ChevronRight
           className="absolute top-3 right-4 size-4 text-muted transition-[color,transform] duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-foreground"
@@ -415,10 +501,13 @@ function Stat({
   }
 
   return (
-    <div className="relative flex-1 px-4 py-3">
+    <div className={cn("relative overflow-hidden bg-surface px-4 py-3", className)}>
+      {overlay}
       {headerAction ? <div className="absolute top-3 right-4 z-10">{headerAction}</div> : null}
-      {header}
-      {body}
+      <div className="relative z-10">
+        {header}
+        {body}
+      </div>
     </div>
   );
 }

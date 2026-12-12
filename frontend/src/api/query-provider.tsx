@@ -3,7 +3,7 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { errorMessage, hostFromBaseUrl, serverLog, statusFromError } from "~/lib/server-log";
 import { resolveServerApiBaseUrl } from "./panel-config";
 
-export const REFRESH_MS = 20_000;
+export const REFRESH_MS = 10_000;
 
 export function createPanelQueryClient() {
   return new QueryClient({
