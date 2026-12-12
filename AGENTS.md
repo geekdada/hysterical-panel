@@ -65,9 +65,9 @@
 - `src/routeTree.gen.ts`（已提交）、`src/api/schema.d.ts` 与 `src/paraglide/`（后两者 gitignore）是**生成产物，勿手改**。
 - **i18n 由 Paraglide 经 vite 插件编译进 `src/paraglide/`**：全新 checkout 直接 `pnpm typecheck` 会因该目录不存在而失败，先跑一次 `pnpm dev` / `pnpm build` 生成它再 typecheck。改了 `messages/*.json` 务必两个 locale 同步加键，并 `pnpm i18n:check`。
 
-### release（仓库根）
+### release（GitHub Actions）
 
-`scripts/release.sh [version]`（如 `1.2.3` 或 `v1.2.3-rc.1`；不传则显示当前版本并交互选择 patch / minor / major 或手动输入）：写 `VERSION` + `frontend/package.json`、跑后端 test/vet/build 与前端 typecheck/build、commit 并打 tag。详见 `RELEASING.md`。
+全部在 GitHub Actions 中完成（适配 `master` 分支保护）：手动运行 **Prepare Release**（`.github/workflows/prepare-release.yml`，可选 `patch` / `minor` / `major` 或自定义版本号，也可 `gh workflow run prepare-release.yml -f bump=patch`），自动改 `VERSION` + `frontend/package.json`、开 release PR 并触发 CI；PR 绿灯合并进 `master` 后，**Release**（`.github/workflows/release.yml`）自动构建并推送镜像、打 `v<VERSION>` tag 并发布 GitHub Release。详见 `RELEASING.md`。
 
 ## 核心架构决策（不要推翻，除非需求方明确要求）
 
@@ -129,8 +129,8 @@ hysterical-panel/
 ├── package.json                pnpm workspace 根：全局脚本（`pnpm dev` 同时起前后端）
 ├── pnpm-workspace.yaml / pnpm-lock.yaml  workspace 定义（packages: frontend）与唯一锁文件
 ├── VERSION                     全应用版本号（frontend/package.json 必须与之一致）
-├── RELEASING.md                发布流程；scripts/release.sh 配套
-├── .github/workflows/          ci.yml（PR / master 测试与构建检查）；release.yml（push `v*` tag 后构建并推 GHCR 镜像，再建 draft release）
+├── RELEASING.md                GitHub Actions 发布流程说明
+├── .github/workflows/          ci.yml（PR / master 测试与构建检查）；prepare-release.yml（手动触发生成版本 PR 并跑 CI）；release.yml（release PR 合入 master 或 push `v*` tag 后构建并推 GHCR 镜像、打 tag 并发布 release）
 ├── backend/
 │   ├── main.go                 启动：migration + openapi-schema 子命令 + ipmeta + 采集器 + 路由
 │   ├── Makefile / README.md    命令与人类向运行说明 + 接口表
@@ -411,7 +411,7 @@ hysterical-panel/
 
 - `backend/Dockerfile` 多阶段构建（`CGO_ENABLED=0`，alpine，非 root `panel` 用户），监听 `0.0.0.0:8090`，数据卷 `/app/pb_data`，把 `mmdb/` 拷进镜像。`PANEL_MASTER_KEY` 仍必填。
 - `frontend/Dockerfile` 多阶段构建（Go 生成 OpenAPI → pnpm build → Nitro `.output`，非 root `panel` 用户），监听 `0.0.0.0:3000`。构建上下文为仓库根目录，按根目录的 workspace 锁文件 `--filter` 安装前端依赖；CI 默认空 `VITE_API_BASE_URL`（同域反代）。
-- 镜像**只在 push `v*.*.*` tag 后**由 `.github/workflows/release.yml` 构建并推 GHCR（`ghcr.io/<repo>-backend` / `-frontend`，多架构 amd64+arm64）；同一个 workflow 在两个镜像都推成功后**创建 draft release**（正文含各镜像 `docker pull` 命令），由人工 review 后手动发布。普通提交、PR 不触发；发布 draft 不会重新构建（镜像在 tag 落地时已推）。CI 会校验 `VERSION` == `frontend/package.json` version == tag。
+- 镜像由 `.github/workflows/release.yml` 在 release PR（变更 `VERSION`）合入 `master`、push `v*.*.*` tag 或手动 `workflow_dispatch` 时构建并推 GHCR（`ghcr.io/<repo>-backend` / `-frontend`，多架构 amd64+arm64）；两个镜像都推成功后自动打 `v<VERSION>` tag（如尚不存在）并发布 GitHub Release（正文含各镜像 `docker pull` 命令）。不改 `VERSION` 的普通提交与 PR 不触发。CI 会校验 `VERSION` == `frontend/package.json` version。
 - 根目录 `docker-compose.yml` + `deploy/nginx/default.conf`：本地全栈（nginx 反代 `/api` 与 `/_/` 到后端，其余到前端）。
 
 ## 开发约定
