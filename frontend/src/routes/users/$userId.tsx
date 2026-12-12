@@ -236,29 +236,79 @@ function AccountDetailPage() {
   );
 }
 
+// Single 40-track desktop grid (lcm of 8, 4, 5) keeps exact 1:1.5:1.5 / 4-col / 5-col rows at md+
+// while flowing all 12 cells into a clean 2x6 grid on medium phones.
+const accountRailGrid =
+  "grid grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border min-[375px]:grid-cols-2 md:grid-cols-40";
+const accountRailCol10 = "bg-surface md:col-span-10";
+const accountRailCol15 = "bg-surface md:col-span-15";
+const accountRailCol8 = "bg-surface md:col-span-8";
+
 function AccountRail({ user, loading }: { user: UserDetail | null; loading: boolean }) {
   const tz = useActiveTimeZone();
   if (loading) {
     return (
-      <div className="overflow-hidden rounded-lg border bg-surface">
-        <div className="grid divide-y divide-border md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)] md:divide-x md:divide-y-0">
-          <RailSkeletonCell labelClassName="max-w-14" valueClassName="max-w-36" />
-          <RailSkeletonCell labelClassName="max-w-16" valueClassName="max-w-44" />
-          <RailSkeletonCell labelClassName="max-w-20" valueClassName="max-w-48" />
-        </div>
-        <div className="grid border-t border-border divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0">
-          <RailSkeletonCell labelClassName="max-w-24" valueClassName="max-w-28" />
-          <RailSkeletonCell labelClassName="max-w-10" valueClassName="max-w-24" />
-          <RailSkeletonCell labelClassName="max-w-10" valueClassName="max-w-24" />
-          <RailSkeletonCell labelClassName="max-w-16" valueClassName="max-w-24" />
-        </div>
-        <div className="grid border-t border-border divide-y divide-border md:grid-cols-5 md:divide-x md:divide-y-0">
-          <RailSkeletonCell labelClassName="max-w-12" valueClassName="max-w-16" />
-          <RailSkeletonCell labelClassName="max-w-14" valueClassName="max-w-20" />
-          <RailSkeletonCell labelClassName="max-w-24" valueClassName="max-w-24" />
-          <RailSkeletonCell labelClassName="max-w-24" valueClassName="max-w-24" />
-          <RailSkeletonCell labelClassName="max-w-24" valueClassName="max-w-24" />
-        </div>
+      <div className={accountRailGrid}>
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-14"
+          valueClassName="max-w-36"
+        />
+        <RailSkeletonCell
+          className={accountRailCol15}
+          labelClassName="max-w-16"
+          valueClassName="max-w-44"
+        />
+        <RailSkeletonCell
+          className={accountRailCol15}
+          labelClassName="max-w-20"
+          valueClassName="max-w-48"
+        />
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-24"
+          valueClassName="max-w-28"
+        />
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-10"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-10"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol10}
+          labelClassName="max-w-16"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-12"
+          valueClassName="max-w-16"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-14"
+          valueClassName="max-w-20"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-24"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-24"
+          valueClassName="max-w-24"
+        />
+        <RailSkeletonCell
+          className={accountRailCol8}
+          labelClassName="max-w-24"
+          valueClassName="max-w-24"
+        />
       </div>
     );
   }
@@ -269,115 +319,110 @@ function AccountRail({ user, loading }: { user: UserDetail | null; loading: bool
   const usedRx = user?.used_rx ?? 0;
 
   return (
-    <div className="overflow-hidden rounded-lg border bg-surface">
-      <div className="grid divide-y divide-border md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)] md:divide-x md:divide-y-0">
-        <RailItem label={m.user_rail_id()}>
-          <div className="group/key flex min-w-0 items-center gap-1.5">
-            <span className="block min-w-0 truncate font-mono text-[13px] text-foreground">
-              {user?.id || m.common_em_dash()}
-            </span>
-            {user?.id && <CopyButton value={user.id} label={m.common_copy_user_id()} />}
-          </div>
-        </RailItem>
-        <RailItem label={m.user_rail_email()}>
-          <div className="group/key flex min-w-0 items-center gap-1.5">
-            <span
-              className="block min-w-0 truncate font-mono text-[13px] text-foreground"
-              title={user?.email || ""}
-            >
-              {user?.email || m.common_em_dash()}
-            </span>
-            {user?.email && <CopyButton value={user.email} label={m.common_copy_email()} />}
-          </div>
-        </RailItem>
-        <RailItem label={m.user_rail_auth_key()}>
-          <div className="group/key flex min-w-0 items-center gap-1.5">
-            <span className="block min-w-0 truncate font-mono text-[13px] text-foreground">
-              {user?.auth_string || m.common_em_dash()}
-            </span>
-            {user?.auth_string && (
-              <CopyButton value={user.auth_string} label={m.common_copy_auth_key()} />
-            )}
-          </div>
-        </RailItem>
-      </div>
-      <div className="grid border-t border-border divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0">
-        <RailItem label={m.user_rail_used_total()}>
-          <span className="font-mono text-[13px] tabular-nums">{formatBytes(usedTx + usedRx)}</span>
-        </RailItem>
-        <RailItem label={m.common_th_tx()}>
-          <span className="font-mono text-[13px] tabular-nums">
-            <span className="text-muted">↑</span> {formatBytes(usedTx)}
+    <div className={accountRailGrid}>
+      <RailItem className={accountRailCol10} label={m.user_rail_id()}>
+        <div className="group/key flex min-w-0 items-center gap-1.5">
+          <span className="block min-w-0 truncate font-mono text-[13px] text-foreground">
+            {user?.id || m.common_em_dash()}
           </span>
-        </RailItem>
-        <RailItem label={m.common_th_rx()}>
-          <span className="font-mono text-[13px] tabular-nums">
-            <span className="text-muted">↓</span> {formatBytes(usedRx)}
-          </span>
-        </RailItem>
-        <RailItem
-          label={m.user_rail_online_connections()}
-          hint={m.user_rail_online_connections_hint()}
-        >
-          <span className="text-[13px] tabular-nums">
-            {user?.online_devices == null ? m.common_em_dash() : user.online_devices}
-          </span>
-        </RailItem>
-      </div>
-      <div className="grid border-t border-border divide-y divide-border md:grid-cols-5 md:divide-x md:divide-y-0">
-        <RailItem label={m.common_role()}>
-          <span className="font-mono text-[13px] text-foreground">
-            {user?.role || m.common_em_dash()}
-          </span>
-        </RailItem>
-        <RailItem label={m.common_status()}>
-          <div className="flex flex-wrap items-center gap-2">
-            <Chip
-              size="sm"
-              variant="soft"
-              color={active ? "success" : "default"}
-              className="capitalize"
-            >
-              {active ? m.common_active() : m.common_disabled()}
-            </Chip>
-            {user && !user.subscription_required && (
-              <Chip size="sm" variant="soft">
-                {m.subscription_legacy()}
-              </Chip>
-            )}
-          </div>
-        </RailItem>
-        <RailItem label={m.user_rail_last_connect()}>
+          {user?.id && <CopyButton value={user.id} label={m.common_copy_user_id()} />}
+        </div>
+      </RailItem>
+      <RailItem className={accountRailCol15} label={m.user_rail_email()}>
+        <div className="group/key flex min-w-0 items-center gap-1.5">
           <span
-            className="text-[13px] tabular-nums"
-            title={
-              user?.last_connected_at
-                ? formatLocaleDateTime(Date.parse(user.last_connected_at), undefined, tz)
-                : undefined
-            }
+            className="block min-w-0 truncate font-mono text-[13px] text-foreground"
+            title={user?.email || ""}
           >
-            {user?.last_connected_at ? (
-              <RelativeTime iso={user.last_connected_at} />
-            ) : (
-              m.common_never()
-            )}
+            {user?.email || m.common_em_dash()}
           </span>
-        </RailItem>
-        <RailItem label={m.user_rail_last_login()}>
-          <span className="text-[13px] tabular-nums">
-            {user?.last_login_at
-              ? formatLocaleDateTime(new Date(user.last_login_at).getTime(), undefined, tz)
-              : m.common_never()}
+          {user?.email && <CopyButton value={user.email} label={m.common_copy_email()} />}
+        </div>
+      </RailItem>
+      <RailItem className={accountRailCol15} label={m.user_rail_auth_key()}>
+        <div className="group/key flex min-w-0 items-center gap-1.5">
+          <span className="block min-w-0 truncate font-mono text-[13px] text-foreground">
+            {user?.auth_string || m.common_em_dash()}
           </span>
-        </RailItem>
-        <RailItem label={m.user_rail_created()}>
-          <span className="text-[13px] tabular-nums">
-            {user?.created
-              ? formatLocaleDateTime(new Date(user.created).getTime(), undefined, tz)
-              : m.common_em_dash()}
-          </span>
-        </RailItem>
-      </div>
+          {user?.auth_string && (
+            <CopyButton value={user.auth_string} label={m.common_copy_auth_key()} />
+          )}
+        </div>
+      </RailItem>
+      <RailItem className={accountRailCol10} label={m.user_rail_used_total()}>
+        <span className="font-mono text-[13px] tabular-nums">{formatBytes(usedTx + usedRx)}</span>
+      </RailItem>
+      <RailItem className={accountRailCol10} label={m.common_th_tx()}>
+        <span className="font-mono text-[13px] tabular-nums">
+          <span className="text-muted">↑</span> {formatBytes(usedTx)}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol10} label={m.common_th_rx()}>
+        <span className="font-mono text-[13px] tabular-nums">
+          <span className="text-muted">↓</span> {formatBytes(usedRx)}
+        </span>
+      </RailItem>
+      <RailItem
+        className={accountRailCol10}
+        label={m.user_rail_online_connections()}
+        hint={m.user_rail_online_connections_hint()}
+      >
+        <span className="text-[13px] tabular-nums">
+          {user?.online_devices == null ? m.common_em_dash() : user.online_devices}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.common_role()}>
+        <span className="font-mono text-[13px] text-foreground">
+          {user?.role || m.common_em_dash()}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.common_status()}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip
+            size="sm"
+            variant="soft"
+            color={active ? "success" : "default"}
+            className="capitalize"
+          >
+            {active ? m.common_active() : m.common_disabled()}
+          </Chip>
+          {user && !user.subscription_required && (
+            <Chip size="sm" variant="soft">
+              {m.subscription_legacy()}
+            </Chip>
+          )}
+        </div>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.user_rail_last_connect()}>
+        <span
+          className="text-[13px] tabular-nums"
+          title={
+            user?.last_connected_at
+              ? formatLocaleDateTime(Date.parse(user.last_connected_at), undefined, tz)
+              : undefined
+          }
+        >
+          {user?.last_connected_at ? (
+            <RelativeTime iso={user.last_connected_at} />
+          ) : (
+            m.common_never()
+          )}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.user_rail_last_login()}>
+        <span className="text-[13px] tabular-nums">
+          {user?.last_login_at
+            ? formatLocaleDateTime(new Date(user.last_login_at).getTime(), undefined, tz)
+            : m.common_never()}
+        </span>
+      </RailItem>
+      <RailItem className={accountRailCol8} label={m.user_rail_created()}>
+        <span className="text-[13px] tabular-nums">
+          {user?.created
+            ? formatLocaleDateTime(new Date(user.created).getTime(), undefined, tz)
+            : m.common_em_dash()}
+        </span>
+      </RailItem>
     </div>
   );
 }

@@ -210,19 +210,21 @@ export function Section({
 export function RailItem({
   label,
   hint,
+  className,
   valueClassName,
   children,
 }: {
   label: string;
   hint?: string;
+  className?: string;
   valueClassName?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="min-w-0 flex-1 px-4 py-3">
+    <div className={cn("min-w-0 flex-1 px-4 py-3", className)}>
       <div className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted">
         {label}
-        {hint && <InfoHint hint={hint} className="-my-1 size-5" />}
+        {hint && <InfoHint hint={hint} className="-my-1 size-5 shrink-0" />}
       </div>
       <div className={cn("mt-1 min-w-0", valueClassName)}>{children}</div>
     </div>
@@ -230,14 +232,16 @@ export function RailItem({
 }
 
 export function RailSkeletonCell({
+  className,
   labelClassName,
   valueClassName,
 }: {
+  className?: string;
   labelClassName: string;
   valueClassName: string;
 }) {
   return (
-    <div className="min-w-0 flex-1 px-4 py-3">
+    <div className={cn("min-w-0 flex-1 px-4 py-3", className)}>
       <div
         className={cn("h-3 w-full animate-pulse rounded bg-surface-secondary", labelClassName)}
       />
