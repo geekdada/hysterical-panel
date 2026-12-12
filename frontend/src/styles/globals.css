@@ -53,6 +53,7 @@
   --surface-tertiary-foreground: oklch(21.03% 0 275.2);
   --warning: oklch(78.19% 0.1585 74.89);
   --warning-foreground: oklch(21.03% 0.0059 74.89);
+  --image-outline: rgb(0 0 0 / 0.1);
 
   /* Border Radius */
   --radius: 0.5rem;
@@ -99,6 +100,7 @@
   --surface-tertiary-foreground: oklch(99.11% 0 275.2);
   --warning: oklch(82.03% 0.1388 78.9);
   --warning-foreground: oklch(21.03% 0.0059 78.9);
+  --image-outline: rgb(255 255 255 / 0.1);
 }
 
 body {
@@ -311,6 +313,8 @@ html[data-theme] {
   max-width: 100%;
   height: auto;
   border-radius: var(--radius);
+  outline: 1px solid var(--image-outline);
+  outline-offset: -1px;
 }
 
 .announcement-canvas {

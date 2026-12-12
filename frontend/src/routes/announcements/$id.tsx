@@ -62,6 +62,8 @@ function AnnouncementPage() {
         />
       ) : query.error ? (
         <ErrorAlert message={queryErrorMessage(query.error)} />
+      ) : query.isPending ? (
+        <AnnouncementSkeleton />
       ) : null}
     </PageShell>
   );
@@ -78,23 +80,39 @@ function AnnouncementArticle({ announcement }: { announcement: Announcement }) {
 
   return (
     <article>
-      <h1 className="text-xl font-semibold tracking-tight text-balance">{announcement.title}</h1>
-      <p className="mt-1.5 text-xs text-muted">
-        <time
-          dateTime={announcement.created}
-          title={formatLocaleDateTime(published, undefined, timeZone)}
-        >
-          <RelativeTime
-            iso={announcement.created}
-            format={(time) => m.announcement_published({ time })}
-          />
-        </time>
-      </p>
+      <header>
+        <h1 className="text-xl font-semibold tracking-tight text-balance">{announcement.title}</h1>
+        <p className="mt-1.5 text-xs tabular-nums text-muted">
+          <time
+            dateTime={announcement.created}
+            title={formatLocaleDateTime(published, undefined, timeZone)}
+          >
+            <RelativeTime
+              iso={announcement.created}
+              format={(time) => m.announcement_published({ time })}
+            />
+          </time>
+        </p>
+      </header>
       <div
-        className="announcement-body mt-6"
+        className="announcement-body mt-4 rounded-lg border bg-surface p-5 sm:p-6"
         // Sanitized by the backend allowlist on save (ADR-0015).
         dangerouslySetInnerHTML={body}
       />
     </article>
+  );
+}
+
+function AnnouncementSkeleton() {
+  return (
+    <div>
+      <div className="h-6 w-2/3 animate-pulse rounded bg-surface-secondary" />
+      <div className="mt-2 h-3.5 w-32 animate-pulse rounded bg-surface-secondary" />
+      <div className="mt-4 flex flex-col gap-3 rounded-lg border bg-surface p-5 sm:p-6">
+        <div className="h-4 w-full animate-pulse rounded bg-surface-secondary" />
+        <div className="h-4 w-5/6 animate-pulse rounded bg-surface-secondary" />
+        <div className="h-4 w-4/6 animate-pulse rounded bg-surface-secondary" />
+      </div>
+    </div>
   );
 }
