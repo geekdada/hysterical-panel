@@ -1,0 +1,221 @@
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump type (ignored when custom version is provided)'
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      version:
+        description: 'Custom version (e.g. 1.2.3, v1.2.3, or 1.3.0-rc.1). Overrides bump.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Verify base branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" != "refs/heads/master" ]]; then
+            echo "Prepare Release must be run from the master branch (got ${GITHUB_REF})." >&2
+            exit 1
+          fi
+
+      - name: Checkout master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Resolve next version
+        id: version
+        shell: bash
+        env:
+          INPUT_BUMP: ${{ inputs.bump }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          semver_re='^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+
+          # Finalize a prerelease when the bumped component is already set:
+          # patch on 1.3.0-rc.1 gives 1.3.0 rather than skipping to 1.3.1.
+          bump_version() {
+            local kind="$1" current="$2"
+            if [[ ! "$current" =~ $semver_re ]]; then
+              echo "Cannot bump invalid version: $current" >&2
+              exit 1
+            fi
+            local major="${BASH_REMATCH[1]}" minor="${BASH_REMATCH[2]}" patch="${BASH_REMATCH[3]}"
+            local prerelease="${BASH_REMATCH[4]}"
+
+            case "$kind" in
+              major)
+                if [[ -z "$prerelease" || "$minor" != 0 || "$patch" != 0 ]]; then
+                  major=$((major + 1)) minor=0 patch=0
+                fi
+                ;;
+              minor)
+                if [[ -z "$prerelease" || "$patch" != 0 ]]; then
+                  minor=$((minor + 1)) patch=0
+                fi
+                ;;
+              patch)
+                [[ -n "$prerelease" ]] || patch=$((patch + 1))
+                ;;
+              *)
+                echo "Invalid bump type: $kind" >&2
+                exit 1
+                ;;
+            esac
+            printf '%s.%s.%s\n' "$major" "$minor" "$patch"
+          }
+
+          current_version="$(tr -d '[:space:]' < VERSION)"
+          current_package_version="$(node -p "require('./frontend/package.json').version")"
+          custom_version="$(printf '%s' "$INPUT_VERSION" | tr -d '[:space:]')"
+
+          if [[ -n "$custom_version" ]]; then
+            next_input="$custom_version"
+          else
+            next_input="$(bump_version "$INPUT_BUMP" "${current_version:-0.0.0}")"
+          fi
+
+          if [[ ! "$next_input" =~ $semver_re ]]; then
+            echo "Invalid release version: $next_input (expected e.g. 1.2.3 or 1.2.3-rc.1)" >&2
+            exit 1
+          fi
+
+          version="${next_input#v}"
+          tag="v${version}"
+          branch="release/${tag}"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
+            echo "Tag already exists: ${tag}" >&2
+            exit 1
+          fi
+
+          if [[ "$current_version" == "$version" && "$current_package_version" == "$version" ]]; then
+            echo "Version files already contain ${version}" >&2
+            exit 1
+          fi
+
+          if git ls-remote --exit-code --heads origin "refs/heads/${branch}" >/dev/null 2>&1; then
+            echo "Release branch already exists on origin: ${branch}" >&2
+            exit 1
+          fi
+
+          {
+            echo "previous_version=${current_version}"
+            echo "version=${version}"
+            echo "tag=${tag}"
+            echo "branch=${branch}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Update version files
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          printf '%s\n' "$VERSION" > VERSION
+          node - "$VERSION" <<'NODE'
+          const fs = require("fs");
+
+          const version = process.argv[2];
+          const path = "frontend/package.json";
+          const pkg = JSON.parse(fs.readFileSync(path, "utf8"));
+
+          pkg.version = version;
+          fs.writeFileSync(path, `${JSON.stringify(pkg, null, 2)}\n`);
+          NODE
+
+          unexpected_changes="$(
+            git diff --name-only | grep -Ev '^(VERSION|frontend/package\.json)$' || true
+          )"
+          if [[ -n "$unexpected_changes" ]]; then
+            echo "Unexpected files modified:" >&2
+            echo "$unexpected_changes" >&2
+            exit 1
+          fi
+
+      - name: Commit and push release branch
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -b "$BRANCH"
+          git add VERSION frontend/package.json
+          git commit -m "chore(release): ${TAG}"
+          git push origin "$BRANCH"
+
+      - name: Open release pull request and trigger CI
+        id: pr
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PREVIOUS_VERSION: ${{ steps.version.outputs.previous_version }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          set -euo pipefail
+
+          pr_body="$(cat <<EOF
+          Prepare release \`${TAG}\` (\`${PREVIOUS_VERSION}\` -> \`${VERSION}\`).
+
+          - Updates \`VERSION\` and \`frontend/package.json\` to \`${VERSION}\`.
+          - Merging this PR into \`master\` automatically triggers the \`Release\` workflow to tag \`${TAG}\`, build and publish the backend and frontend Docker images, and publish the GitHub Release.
+          EOF
+          )"
+
+          pr_url="$(gh pr create \
+            --repo "$REPO" \
+            --base master \
+            --head "$BRANCH" \
+            --title "chore(release): ${TAG}" \
+            --body "$pr_body")"
+
+          # PRs opened with GITHUB_TOKEN do not automatically trigger pull_request workflows.
+          gh workflow run ci.yml --repo "$REPO" --ref "$BRANCH"
+
+          echo "url=${pr_url}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Release PR created"
+            echo
+            echo "- Version: \`${PREVIOUS_VERSION}\` -> \`${VERSION}\`"
+            echo "- Tag: \`${TAG}\`"
+            echo "- PR: ${pr_url}"
+            echo
+            echo "CI has been triggered on \`${BRANCH}\`. Once all checks pass, merge the PR to publish \`${TAG}\`."
+          } >> "$GITHUB_STEP_SUMMARY"

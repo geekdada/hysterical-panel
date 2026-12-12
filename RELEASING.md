@@ -1,30 +1,60 @@
 # Releasing
 
 `VERSION` is the canonical version for the whole app. `frontend/package.json`
-must always match it, and release tags must use the `v<VERSION>` format.
+must always match it, and release tags use the `v<VERSION>` format.
 
-Prepare a release locally:
+Releases run entirely through GitHub Actions so `master` branch protection and
+required CI checks are always respected.
+
+## 1. Prepare a release PR
+
+Trigger the **Prepare Release** workflow (`.github/workflows/prepare-release.yml`)
+from the **Actions** tab on `master`, or via the GitHub CLI:
 
 ```bash
-scripts/release.sh 1.2.3
-git push origin master
-git push origin v1.2.3
+# Bump patch (default), minor, or major
+gh workflow run prepare-release.yml -f bump=patch
+gh workflow run prepare-release.yml -f bump=minor
+gh workflow run prepare-release.yml -f bump=major
+
+# Or specify an exact version (e.g. a prerelease)
+gh workflow run prepare-release.yml -f version=1.3.0-rc.1
 ```
 
-Run `scripts/release.sh` without a version to pick one from a menu. It prints
-the current `VERSION` and the latest `v*` tag, then offers the next patch,
-minor and major versions, or lets you type one. Bumping a prerelease such as
-`1.3.0-rc.1` finalizes it: patch and minor both give `1.3.0`.
+Bumping a prerelease such as `1.3.0-rc.1` finalizes it: `patch` and `minor`
+both give `1.3.0`. Build metadata such as `1.2.3+build.1` is rejected because
+Docker tags do not support `+`.
 
-Pushing the `v1.2.3` tag triggers the `Release` workflow: it validates the
-version, builds and pushes the backend and frontend Docker images, then creates
-a **draft** GitHub Release for `v1.2.3` whose body lists the published image
-versions with ready-to-copy `docker pull` commands. Review the draft, add your
-notes, and publish it from the Releases page.
+The workflow:
 
-Normal commits and pull requests do not build or publish images — only a pushed
-`v*.*.*` tag does. Publishing the draft does not rebuild anything; the images
-were already pushed when the tag landed.
+1. Validates that the target version is valid semver and that tag `v<VERSION>`
+   does not already exist.
+2. Updates `VERSION` and `frontend/package.json` on a new `release/v<VERSION>`
+   branch.
+3. Opens a pull request into `master` (`chore(release): v<VERSION>`) and
+   dispatches the `CI` workflow on that branch.
+
+## 2. Merge to publish
+
+Once all required CI checks are green, merge the release pull request into
+`master`.
+
+Because the merge updates `VERSION` on `master`, the **Release** workflow
+(`.github/workflows/release.yml`) triggers automatically:
+
+1. Validates `VERSION` == `frontend/package.json` version and confirms
+   `v<VERSION>` does not already exist.
+2. Generates the OpenAPI schema, then builds and pushes the multi-arch
+   (`linux/amd64`, `linux/arm64`) backend and frontend Docker images to GHCR.
+3. Creates and pushes the annotated `v<VERSION>` tag on the merged `master`
+   commit, then publishes the GitHub Release listing the `docker pull` commands.
+
+Normal commits and pull requests that do not change `VERSION` do not build or
+publish images. You can also run **Release** manually via `workflow_dispatch`
+(optionally passing an existing `tag`) to rebuild and republish images or
+update an existing release.
+
+## Published Docker image tags
 
 Stable releases publish these GHCR tags:
 
