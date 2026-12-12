@@ -150,6 +150,40 @@ func TestKickUserSendsStableUserID(t *testing.T) {
 	expectKick(t, received, "stable-user-id")
 }
 
+func TestKickAsyncResolvesTargetsBeforeReturning(t *testing.T) {
+	app := newMigratedTestApp(t)
+	box, err := cryptobox.New("test-master-key")
+	if err != nil {
+		t.Fatalf("cryptobox.New: %v", err)
+	}
+
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unlock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unlock()
+
+	received := make(chan []string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+		var ids []string
+		if err := json.NewDecoder(r.Body).Decode(&ids); err != nil {
+			t.Errorf("decode kick body: %v", err)
+		}
+		received <- ids
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(server.Close)
+
+	saveKickTargetNode(t, app, box, server.URL)
+
+	(&Handlers{app: app, box: box}).KickAsync("stable-user-id")
+	if err := app.ResetBootstrapState(); err != nil {
+		t.Fatalf("ResetBootstrapState: %v", err)
+	}
+	unlock()
+	expectKick(t, received, "stable-user-id")
+}
+
 // TestAuthStringRotationKicksUser covers both rotation paths. Nodes never
 // re-check established sessions, so the old key keeps working until a kick.
 func TestAuthStringRotationKicksUser(t *testing.T) {
@@ -216,6 +250,12 @@ func startKickTargetNode(t *testing.T, app core.App, box *cryptobox.Box) <-chan 
 	}))
 	t.Cleanup(server.Close)
 
+	saveKickTargetNode(t, app, box, server.URL)
+	return received
+}
+
+func saveKickTargetNode(t *testing.T, app core.App, box *cryptobox.Box, apiURL string) {
+	t.Helper()
 	nodes, err := app.FindCollectionByNameOrId("nodes")
 	if err != nil {
 		t.Fatalf("find nodes: %v", err)
@@ -226,13 +266,12 @@ func startKickTargetNode(t *testing.T, app core.App, box *cryptobox.Box) <-chan 
 	}
 	node := core.NewRecord(nodes)
 	node.Set("name", "kick target")
-	node.Set("api_url", server.URL)
+	node.Set("api_url", apiURL)
 	node.Set("api_secret", secret)
 	node.Set("enabled", true)
 	if err := app.Save(node); err != nil {
 		t.Fatalf("save node: %v", err)
 	}
-	return received
 }
 
 func expectKick(t *testing.T, received <-chan []string, userID string) {

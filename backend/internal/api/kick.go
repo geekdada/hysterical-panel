@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -81,33 +82,34 @@ func fanOutKicks(ctx context.Context, targets []kickTarget, kick kicker) []kickR
 	return results
 }
 
-// kickUser issues a best-effort /kick for the given user across every node
-// visible to them. It is intended to run as a detached goroutine: it uses a
-// fresh context (not the request context, which dies when PATCH returns) and
-// never surfaces errors to a caller. All failures are logged only.
-//
-// This complements hysteriaAuth's 403 (which blocks new connections for
-// disabled users): /kick only drops currently-established sessions.
-func (h *Handlers) kickUser(userID string) {
-	ctx, cancel := context.WithTimeout(context.Background(), kickOverallTimeout)
-	defer cancel()
-
+func (h *Handlers) loadKickTargets(userID string) ([]kickTarget, error) {
 	nodes, err := h.nodesForUser(userID)
 	if err != nil {
-		log.Printf("[kick] user %s: list nodes: %v", userID, err)
-		return
+		return nil, err
 	}
-
 	targets := make([]kickTarget, len(nodes))
 	for i, n := range nodes {
 		t := kickTarget{id: n.Id, name: n.GetString("name"), url: n.GetString("api_url")}
-		secret, derr := h.box.Decrypt(n.GetString("api_secret"))
-		if derr != nil {
-			t.err = derr
+		if h.box == nil {
+			t.err = errors.New("cryptobox not configured")
+		} else {
+			secret, derr := h.box.Decrypt(n.GetString("api_secret"))
+			if derr != nil {
+				t.err = derr
+			}
+			t.secret = secret
 		}
-		t.secret = secret
 		targets[i] = t
 	}
+	return targets, nil
+}
+
+func kickUserTargets(userID string, targets []kickTarget) {
+	if len(targets) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), kickOverallTimeout)
+	defer cancel()
 
 	kick := func(ctx context.Context, t kickTarget) error {
 		if t.secret == "" {
@@ -122,6 +124,35 @@ func (h *Handlers) kickUser(userID string) {
 			log.Printf("[kick] user %s node %s (%s): %v", userID, r.nodeID, r.nodeName, r.err)
 		}
 	}
+}
+
+// kickUser issues a best-effort /kick for the given user across every node
+// visible to them. All failures are logged only.
+//
+// This complements hysteriaAuth's 403 (which blocks new connections for
+// disabled users): /kick only drops currently-established sessions.
+func (h *Handlers) kickUser(userID string) {
+	targets, err := h.loadKickTargets(userID)
+	if err != nil {
+		log.Printf("[kick] user %s: list nodes: %v", userID, err)
+		return
+	}
+	kickUserTargets(userID, targets)
+}
+
+// KickAsync resolves visible kick targets synchronously and fans out /kick in a
+// detached goroutine. Reading h.app before spawning prevents the goroutine from
+// racing with app shutdown or test teardown.
+func (h *Handlers) KickAsync(userID string) {
+	targets, err := h.loadKickTargets(userID)
+	if err != nil {
+		log.Printf("[kick] user %s: list nodes: %v", userID, err)
+		return
+	}
+	if len(targets) == 0 {
+		return
+	}
+	go kickUserTargets(userID, targets)
 }
 
 // nodeClientKicker is the part of the Hysteria client kickOnlineClients needs.
@@ -151,7 +182,7 @@ func kickOnlineClients(ctx context.Context, cl nodeClientKicker) (int, error) {
 }
 
 // kickNode drops every established session on a node that was just disabled.
-// Like kickUser it runs detached and only logs failures. The node keeps
+// Like KickAsync it runs detached and only logs failures. The node keeps
 // running, so clients may reconnect until the node itself is stopped.
 func (h *Handlers) kickNode(node *core.Record) {
 	nodeID, nodeName := node.Id, node.GetString("name")
