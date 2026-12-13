@@ -104,3 +104,9 @@ export function resolvePanelOrigin(config: PanelConfig): string {
   if (typeof window !== "undefined") return window.location.origin;
   return "";
 }
+
+/** API base URL for outbound fetch calls: internal SSR base on the server, public origin in the browser. */
+export async function resolveRequestApiBaseUrl(): Promise<string> {
+  if (isServerRuntime()) return resolveServerApiBaseUrl();
+  return resolvePanelOrigin(await fetchPanelConfig()).replace(/\/$/, "");
+}

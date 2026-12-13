@@ -11,7 +11,7 @@ import {
   ensureSessionFresh,
   wrapFetchWithSession,
 } from "./session";
-import { fetchPanelConfig, resolveApiBaseUrl } from "./panel-config";
+import { fetchPanelConfig, resolvePanelOrigin, resolveRequestApiBaseUrl } from "./panel-config";
 import { localizeApiError } from "~/lib/api-error";
 import * as m from "~/paraglide/messages.js";
 import type { components } from "./schema";
@@ -114,15 +114,6 @@ export function readAuthCookie(): Auth | null {
   return parseAuth(readAuthCookieValue());
 }
 
-async function resolveAuthBase(): Promise<string> {
-  const config = await fetchPanelConfig();
-  let base = resolveApiBaseUrl(config);
-  if (!base && typeof window !== "undefined") {
-    base = window.location.origin;
-  }
-  return base.replace(/\/$/, "");
-}
-
 export function storeAuthResponse(data: AuthResponse): AuthUser {
   writeAuthCookie(data.token, data.record);
   clearSessionRecoveryFailed();
@@ -169,7 +160,7 @@ function readPasskeyConfirmation(status: number, body: unknown): PasskeyConfirma
 }
 
 export async function login(email: string, password: string): Promise<PasswordLoginResult> {
-  const base = await resolveAuthBase();
+  const base = await resolveRequestApiBaseUrl();
   const res = await fetch(`${base}/api/collections/users/auth-with-password`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -230,7 +221,7 @@ export async function register(
   password: string,
   code?: string
 ): Promise<RegisterResult> {
-  const base = await resolveAuthBase();
+  const base = await resolveRequestApiBaseUrl();
   const res = await fetch(`${base}/api/panel/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -254,7 +245,7 @@ export async function register(
 
 /** Confirms an email-verification token via PocketBase's built-in endpoint. */
 export async function confirmVerification(token: string): Promise<void> {
-  const base = await resolveAuthBase();
+  const base = await resolveRequestApiBaseUrl();
   const res = await fetch(`${base}/api/collections/users/confirm-verification`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -274,7 +265,7 @@ export async function confirmVerification(token: string): Promise<void> {
  * against email enumeration), so the caller always shows a generic message.
  */
 export async function requestPasswordReset(email: string): Promise<void> {
-  const base = await resolveAuthBase();
+  const base = await resolveRequestApiBaseUrl();
   const res = await fetch(`${base}/api/collections/users/request-password-reset`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -294,7 +285,7 @@ export async function confirmPasswordReset(
   password: string,
   passwordConfirm: string
 ): Promise<void> {
-  const base = await resolveAuthBase();
+  const base = await resolveRequestApiBaseUrl();
   const res = await fetch(`${base}/api/collections/users/confirm-password-reset`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -386,7 +377,8 @@ async function startOAuthFlow(
   const provider = challenges.find((candidate) => candidate.name === providerName);
   if (!provider) throw new Error(m.auth_oauth_provider_unavailable());
 
-  const redirectURL = `${await resolveAuthBase()}${OAUTH_REDIRECT_PATH}`;
+  const publicOrigin = resolvePanelOrigin(await fetchPanelConfig()).replace(/\/$/, "");
+  const redirectURL = `${publicOrigin}${OAUTH_REDIRECT_PATH}`;
   const pending: PendingOAuth = {
     ...target,
     provider: provider.name,
@@ -540,12 +532,15 @@ function authHeaders(): Record<string, string> {
 }
 
 async function apiFetch<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
-  const base = await resolveAuthBase();
+  const base = await resolveRequestApiBaseUrl();
   const res = await sessionFetch(`${base}${path}`, init);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(
-      localizeApiError(body.message || m.error_request_failed({ status: String(res.status) }))
+    throw Object.assign(
+      new Error(
+        localizeApiError(body.message || m.error_request_failed({ status: String(res.status) }))
+      ),
+      { status: res.status }
     );
   }
   return (await res.json()) as T;
