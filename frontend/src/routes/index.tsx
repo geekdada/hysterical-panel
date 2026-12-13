@@ -501,13 +501,13 @@ function Stat({
   }
 
   return (
-    <div className={cn("relative overflow-hidden bg-surface px-4 py-3", className)}>
+    <div className={cn("relative isolate overflow-hidden bg-surface px-4 py-3", className)}>
       {overlay}
-      {headerAction ? <div className="absolute top-3 right-4 z-10">{headerAction}</div> : null}
       <div className="relative z-10">
         {header}
         {body}
       </div>
+      {headerAction ? <div className="absolute top-3 right-4 z-20">{headerAction}</div> : null}
     </div>
   );
 }
