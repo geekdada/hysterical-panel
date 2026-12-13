@@ -3,7 +3,7 @@ package migrations_test
 import (
 	"testing"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 const announcementsMigration = "1730000040_create_announcements.go"

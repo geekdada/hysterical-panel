@@ -90,7 +90,9 @@ func TestOIDCConsentDenyAndAbort(t *testing.T) {
 	}
 
 	silent := env.startAuthorization(map[string]string{"prompt": "none"})
-	res := env.do(httptest.NewRequest(http.MethodPost, "/api/panel/oidc/requests/"+silent+"/abort", nil))
+	abortReq := httptest.NewRequest(http.MethodPost, "/api/panel/oidc/requests/"+silent+"/abort", nil)
+	abortReq.Header.Set("Authorization", "stale-or-expired-token")
+	res := env.do(abortReq)
 	decision = decodeBody[OIDCAuthorizationDecision](t, res)
 	if location, err := url.Parse(decision.RedirectTo); res.Code != http.StatusOK || err != nil || location.Query().Get("error") != "login_required" {
 		t.Fatalf("abort = %d %s", res.Code, res.Body.String())

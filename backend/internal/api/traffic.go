@@ -3,8 +3,8 @@ package api
 import (
 	"time"
 
-	"github.com/pocketbase/pocketbase/apis"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // utcDailyBucket is the PocketBase filter value for a UTC calendar-day bucket.

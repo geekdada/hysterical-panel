@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 const recentLoginIPLimit = 5

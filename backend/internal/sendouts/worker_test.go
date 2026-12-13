@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pocketbase/pocketbase/tools/mailer"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/mailer"
 )
 
 func newTestService(t *testing.T, sendErr error) (*Service, *[]*mailer.Message) {

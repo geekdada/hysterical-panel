@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/pocketbase/pocketbase/apis"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // bindOTPLoginGate guards PocketBase's email code (OTP) login, which the admin

@@ -6,8 +6,8 @@ import (
 	"net/mail"
 	"net/url"
 
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/mailer"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/mailer"
 
 	"hysterical-panel/internal/sendouts"
 )

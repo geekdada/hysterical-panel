@@ -7,7 +7,7 @@ import (
 
 	_ "hysterical-panel/migrations"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 func TestNotificationMessageEnglishHighTraffic(t *testing.T) {

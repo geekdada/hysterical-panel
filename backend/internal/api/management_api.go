@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/pocketbase/pocketbase/apis"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/hook"
-	"github.com/pocketbase/pocketbase/tools/router"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/hook"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 
 	"hysterical-panel/internal/authstrings"
 	"hysterical-panel/internal/token"
@@ -42,6 +42,8 @@ func (h *Handlers) managementRoutes() []managementRoute {
 
 // bindManagementRoutes registers every management route behind the token gate.
 func (h *Handlers) bindManagementRoutes(group *router.RouterGroup[*core.RequestEvent]) {
+	// Management endpoints use their own bearer token instead of PocketBase auth tokens.
+	group.Unbind(apis.DefaultRejectUnknownTokenMiddlewareId)
 	group.Bind(h.requireMgmtToken())
 	for _, r := range h.managementRoutes() {
 		group.Route(r.method, r.path, r.handler)

@@ -2,8 +2,8 @@
 package currentspeed
 
 import (
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // ResetNode zeroes the Current Speed of every User on nodeID except keepUserIDs.

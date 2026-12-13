@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
 	"hysterical-panel/internal/authstrings"
 	"hysterical-panel/internal/cryptobox"

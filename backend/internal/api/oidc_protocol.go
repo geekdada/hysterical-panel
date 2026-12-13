@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pocketbase/pocketbase/apis"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/hook"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/hook"
 
 	"hysterical-panel/internal/oidc"
 )
@@ -24,6 +24,8 @@ const oidcIssuerKey = "oidcIssuer"
 // call them, not the panel UI, so they stay out of openapi.go.
 func (h *Handlers) bindOIDCRoutes(se *core.ServeEvent) {
 	g := se.Router.Group(oidc.IssuerPath)
+	// OIDC endpoints accept client Basic auth and OIDC access tokens instead of PocketBase auth tokens.
+	g.Unbind(apis.DefaultRejectUnknownTokenMiddlewareId)
 	g.Bind(h.requireOIDCServing())
 	g.GET(oidc.DiscoveryPath, h.oidcDiscovery)
 	g.GET(oidc.JWKSPath, h.oidcJWKS)

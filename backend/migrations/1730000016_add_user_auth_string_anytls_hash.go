@@ -5,8 +5,8 @@ import (
 
 	"hysterical-panel/internal/token"
 
-	"github.com/pocketbase/pocketbase/core"
-	m "github.com/pocketbase/pocketbase/migrations"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	m "ganigeorgiev.com/pocketbase/pocketbase/migrations"
 )
 
 // Add users.auth_string_anytls_hash = hex(sha256(auth_string)) so anytls clients

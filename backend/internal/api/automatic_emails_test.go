@@ -4,13 +4,13 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/pocketbase/pocketbase/tools/router"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 
 	"hysterical-panel/internal/automaticemails"
 	"net/http/httptest"
 
 	"encoding/json"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"net/http"
 	"testing"
 	"time"
