@@ -5,7 +5,7 @@ import {
   readAuthCookieValueClient,
   writeAuthCookie,
 } from "./cookie";
-import { fetchPanelConfig, resolveApiBaseUrl } from "./panel-config";
+import { resolveRequestApiBaseUrl } from "./panel-config";
 import type { Auth, AuthUser } from "./auth";
 
 export { isTokenUsable };
@@ -135,15 +135,6 @@ function parseAuthFromRaw(raw: string | null | undefined): Auth | null {
   }
 }
 
-async function resolveAuthBase(): Promise<string> {
-  const config = await fetchPanelConfig();
-  let base = resolveApiBaseUrl(config);
-  if (!base && typeof window !== "undefined") {
-    base = window.location.origin;
-  }
-  return base.replace(/\/$/, "");
-}
-
 async function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
   if (typeof navigator !== "undefined" && navigator.locks?.request) {
     return navigator.locks.request(REFRESH_LOCK_NAME, task);
@@ -169,7 +160,7 @@ export async function refreshAuthToken(options?: {
       return auth;
     }
 
-    const base = await resolveAuthBase();
+    const base = await resolveRequestApiBaseUrl();
     const res = await fetch(`${base}/api/collections/users/auth-refresh`, {
       method: "POST",
       headers: { Authorization: auth.token },

@@ -1,22 +1,13 @@
 import createClient from "openapi-fetch";
 import type { paths } from "./schema";
 import { readAuthCookieValue } from "./cookie";
-import { fetchPanelConfig, resolveApiBaseUrl, resolveServerApiBaseUrl } from "./panel-config";
+import { resolveRequestApiBaseUrl, resolveServerApiBaseUrl } from "./panel-config";
 import { wrapFetchWithSession } from "./session";
 
 const BOOTSTRAP_BASE = import.meta.env.VITE_API_BASE_URL || "";
 
-async function resolveFetchOrigin(): Promise<string> {
-  if (typeof window === "undefined") return resolveServerApiBaseUrl();
-
-  const config = await fetchPanelConfig();
-  const base = resolveApiBaseUrl(config);
-  if (base) return base;
-  return window.location.origin;
-}
-
 const panelFetchBase: typeof fetch = async (input, init) => {
-  const origin = (await resolveFetchOrigin()).replace(/\/$/, "");
+  const origin = await resolveRequestApiBaseUrl();
 
   if (typeof input === "string") {
     if (input.startsWith("http://") || input.startsWith("https://")) {
