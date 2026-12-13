@@ -9,82 +9,52 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as VerifyRouteImport } from './routes/verify'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as RegisterRouteImport } from './routes/register'
-import { Route as OauthCallbackRouteImport } from './routes/oauth-callback'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as InvitationsRouteImport } from './routes/invitations'
-import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
-import { Route as AnalyticsRouteImport } from './routes/analytics'
-import { Route as UsersRouteRouteImport } from './routes/users/route'
-import { Route as SettingsRouteRouteImport } from './routes/settings/route'
-import { Route as NodesRouteRouteImport } from './routes/nodes/route'
-import { Route as AnnouncementsRouteRouteImport } from './routes/announcements/route'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as UsersIndexRouteImport } from './routes/users/index'
-import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as AnnouncementsRouteRouteImport } from './routes/announcements/route'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as InvitationsRouteImport } from './routes/invitations'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as NodesRouteRouteImport } from './routes/nodes/route'
+import { Route as OauthCallbackRouteImport } from './routes/oauth-callback'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SettingsRouteRouteImport } from './routes/settings/route'
+import { Route as UsersRouteRouteImport } from './routes/users/route'
+import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as AnnouncementsIndexRouteImport } from './routes/announcements/index'
-import { Route as UsersUserIdRouteImport } from './routes/users/$userId'
-import { Route as SettingsSubscriptionsRouteImport } from './routes/settings/subscriptions'
-import { Route as SettingsResourceLinksRouteImport } from './routes/settings/resource-links'
-import { Route as SettingsNotificationsRouteImport } from './routes/settings/notifications'
-import { Route as SettingsMonitoringRouteImport } from './routes/settings/monitoring'
-import { Route as SettingsManagementApiRouteImport } from './routes/settings/management-api'
-import { Route as SettingsDatabaseRouteImport } from './routes/settings/database'
-import { Route as SettingsConnectedAppsRouteImport } from './routes/settings/connected-apps'
-import { Route as OidcErrorRouteImport } from './routes/oidc/error'
-import { Route as OidcAuthorizeRouteImport } from './routes/oidc/authorize'
-import { Route as NodesNewRouteImport } from './routes/nodes/new'
-import { Route as NodesNodeIdRouteImport } from './routes/nodes/$nodeId'
 import { Route as AnnouncementsIdRouteImport } from './routes/announcements/$id'
-import { Route as SettingsEmailsRouteRouteImport } from './routes/settings/emails/route'
-import { Route as SettingsAutomaticEmailsRouteRouteImport } from './routes/settings/automatic-emails/route'
+import { Route as NodesNodeIdRouteImport } from './routes/nodes/$nodeId'
+import { Route as NodesNewRouteImport } from './routes/nodes/new'
+import { Route as OidcAuthorizeRouteImport } from './routes/oidc/authorize'
+import { Route as OidcErrorRouteImport } from './routes/oidc/error'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsAnnouncementsRouteRouteImport } from './routes/settings/announcements/route'
-import { Route as SettingsEmailsIndexRouteImport } from './routes/settings/emails/index'
-import { Route as SettingsAutomaticEmailsIndexRouteImport } from './routes/settings/automatic-emails/index'
-import { Route as SettingsAnnouncementsIndexRouteImport } from './routes/settings/announcements/index'
+import { Route as SettingsAutomaticEmailsRouteRouteImport } from './routes/settings/automatic-emails/route'
+import { Route as SettingsConnectedAppsRouteImport } from './routes/settings/connected-apps'
+import { Route as SettingsDatabaseRouteImport } from './routes/settings/database'
+import { Route as SettingsEmailsRouteRouteImport } from './routes/settings/emails/route'
+import { Route as SettingsManagementApiRouteImport } from './routes/settings/management-api'
+import { Route as SettingsMonitoringRouteImport } from './routes/settings/monitoring'
+import { Route as SettingsNotificationsRouteImport } from './routes/settings/notifications'
+import { Route as SettingsResourceLinksRouteImport } from './routes/settings/resource-links'
+import { Route as SettingsSubscriptionsRouteImport } from './routes/settings/subscriptions'
+import { Route as UsersIndexRouteImport } from './routes/users/index'
+import { Route as UsersUserIdRouteImport } from './routes/users/$userId'
 import { Route as LIdIndexRouteImport } from './routes/l/$id/index'
-import { Route as SettingsEmailsNewRouteImport } from './routes/settings/emails/new'
-import { Route as SettingsEmailsSendoutIdRouteImport } from './routes/settings/emails/$sendoutId'
-import { Route as SettingsAutomaticEmailsKindRouteImport } from './routes/settings/automatic-emails/$kind'
-import { Route as SettingsAnnouncementsNewRouteImport } from './routes/settings/announcements/new'
-import { Route as SettingsAnnouncementsIdRouteImport } from './routes/settings/announcements/$id'
 import { Route as LIdFaviconRouteImport } from './routes/l/$id/favicon'
+import { Route as SettingsAnnouncementsIndexRouteImport } from './routes/settings/announcements/index'
+import { Route as SettingsAnnouncementsIdRouteImport } from './routes/settings/announcements/$id'
+import { Route as SettingsAnnouncementsNewRouteImport } from './routes/settings/announcements/new'
+import { Route as SettingsAutomaticEmailsIndexRouteImport } from './routes/settings/automatic-emails/index'
+import { Route as SettingsAutomaticEmailsKindRouteImport } from './routes/settings/automatic-emails/$kind'
+import { Route as SettingsEmailsIndexRouteImport } from './routes/settings/emails/index'
+import { Route as SettingsEmailsSendoutIdRouteImport } from './routes/settings/emails/$sendoutId'
+import { Route as SettingsEmailsNewRouteImport } from './routes/settings/emails/new'
 
-const VerifyRoute = VerifyRouteImport.update({
-  id: '/verify',
-  path: '/verify',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RegisterRoute = RegisterRouteImport.update({
-  id: '/register',
-  path: '/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OauthCallbackRoute = OauthCallbackRouteImport.update({
-  id: '/oauth-callback',
-  path: '/oauth-callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InvitationsRoute = InvitationsRouteImport.update({
-  id: '/invitations',
-  path: '/invitations',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
-  id: '/forgot-password',
-  path: '/forgot-password',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AnalyticsRoute = AnalyticsRouteImport.update({
@@ -92,14 +62,24 @@ const AnalyticsRoute = AnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => rootRouteImport,
 } as any)
-const UsersRouteRoute = UsersRouteRouteImport.update({
-  id: '/users',
-  path: '/users',
+const AnnouncementsRouteRoute = AnnouncementsRouteRouteImport.update({
+  id: '/announcements',
+  path: '/announcements',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRouteRoute = SettingsRouteRouteImport.update({
-  id: '/settings',
-  path: '/settings',
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InvitationsRoute = InvitationsRouteImport.update({
+  id: '/invitations',
+  path: '/invitations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NodesRouteRoute = NodesRouteRouteImport.update({
@@ -107,59 +87,86 @@ const NodesRouteRoute = NodesRouteRouteImport.update({
   path: '/nodes',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AnnouncementsRouteRoute = AnnouncementsRouteRouteImport.update({
-  id: '/announcements',
-  path: '/announcements',
+const OauthCallbackRoute = OauthCallbackRouteImport.update({
+  id: '/oauth-callback',
+  path: '/oauth-callback',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
-const UsersIndexRoute = UsersIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => UsersRouteRoute,
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsIndexRoute = SettingsIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => SettingsRouteRoute,
+const SettingsRouteRoute = SettingsRouteRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsersRouteRoute = UsersRouteRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyRoute = VerifyRouteImport.update({
+  id: '/verify',
+  path: '/verify',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AnnouncementsIndexRoute = AnnouncementsIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AnnouncementsRouteRoute,
 } as any)
-const UsersUserIdRoute = UsersUserIdRouteImport.update({
-  id: '/$userId',
-  path: '/$userId',
-  getParentRoute: () => UsersRouteRoute,
+const AnnouncementsIdRoute = AnnouncementsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AnnouncementsRouteRoute,
 } as any)
-const SettingsSubscriptionsRoute = SettingsSubscriptionsRouteImport.update({
-  id: '/subscriptions',
-  path: '/subscriptions',
+const NodesNodeIdRoute = NodesNodeIdRouteImport.update({
+  id: '/$nodeId',
+  path: '/$nodeId',
+  getParentRoute: () => NodesRouteRoute,
+} as any)
+const NodesNewRoute = NodesNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => NodesRouteRoute,
+} as any)
+const OidcAuthorizeRoute = OidcAuthorizeRouteImport.update({
+  id: '/oidc/authorize',
+  path: '/oidc/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OidcErrorRoute = OidcErrorRouteImport.update({
+  id: '/oidc/error',
+  path: '/oidc/error',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => SettingsRouteRoute,
 } as any)
-const SettingsResourceLinksRoute = SettingsResourceLinksRouteImport.update({
-  id: '/resource-links',
-  path: '/resource-links',
-  getParentRoute: () => SettingsRouteRoute,
-} as any)
-const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
-  id: '/notifications',
-  path: '/notifications',
-  getParentRoute: () => SettingsRouteRoute,
-} as any)
-const SettingsMonitoringRoute = SettingsMonitoringRouteImport.update({
-  id: '/monitoring',
-  path: '/monitoring',
-  getParentRoute: () => SettingsRouteRoute,
-} as any)
-const SettingsManagementApiRoute = SettingsManagementApiRouteImport.update({
-  id: '/management-api',
-  path: '/management-api',
+const SettingsAnnouncementsRouteRoute =
+  SettingsAnnouncementsRouteRouteImport.update({
+    id: '/announcements',
+    path: '/announcements',
+    getParentRoute: () => SettingsRouteRoute,
+  } as any)
+const SettingsAutomaticEmailsRouteRoute =
+  SettingsAutomaticEmailsRouteRouteImport.update({
+    id: '/automatic-emails',
+    path: '/automatic-emails',
+    getParentRoute: () => SettingsRouteRoute,
+  } as any)
+const SettingsConnectedAppsRoute = SettingsConnectedAppsRouteImport.update({
+  id: '/connected-apps',
+  path: '/connected-apps',
   getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SettingsDatabaseRoute = SettingsDatabaseRouteImport.update({
@@ -167,95 +174,60 @@ const SettingsDatabaseRoute = SettingsDatabaseRouteImport.update({
   path: '/database',
   getParentRoute: () => SettingsRouteRoute,
 } as any)
-const SettingsConnectedAppsRoute = SettingsConnectedAppsRouteImport.update({
-  id: '/connected-apps',
-  path: '/connected-apps',
-  getParentRoute: () => SettingsRouteRoute,
-} as any)
-const OidcErrorRoute = OidcErrorRouteImport.update({
-  id: '/oidc/error',
-  path: '/oidc/error',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OidcAuthorizeRoute = OidcAuthorizeRouteImport.update({
-  id: '/oidc/authorize',
-  path: '/oidc/authorize',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NodesNewRoute = NodesNewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => NodesRouteRoute,
-} as any)
-const NodesNodeIdRoute = NodesNodeIdRouteImport.update({
-  id: '/$nodeId',
-  path: '/$nodeId',
-  getParentRoute: () => NodesRouteRoute,
-} as any)
-const AnnouncementsIdRoute = AnnouncementsIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => AnnouncementsRouteRoute,
-} as any)
 const SettingsEmailsRouteRoute = SettingsEmailsRouteRouteImport.update({
   id: '/emails',
   path: '/emails',
   getParentRoute: () => SettingsRouteRoute,
 } as any)
-const SettingsAutomaticEmailsRouteRoute =
-  SettingsAutomaticEmailsRouteRouteImport.update({
-    id: '/automatic-emails',
-    path: '/automatic-emails',
-    getParentRoute: () => SettingsRouteRoute,
-  } as any)
-const SettingsAnnouncementsRouteRoute =
-  SettingsAnnouncementsRouteRouteImport.update({
-    id: '/announcements',
-    path: '/announcements',
-    getParentRoute: () => SettingsRouteRoute,
-  } as any)
-const SettingsEmailsIndexRoute = SettingsEmailsIndexRouteImport.update({
+const SettingsManagementApiRoute = SettingsManagementApiRouteImport.update({
+  id: '/management-api',
+  path: '/management-api',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsMonitoringRoute = SettingsMonitoringRouteImport.update({
+  id: '/monitoring',
+  path: '/monitoring',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsResourceLinksRoute = SettingsResourceLinksRouteImport.update({
+  id: '/resource-links',
+  path: '/resource-links',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsSubscriptionsRoute = SettingsSubscriptionsRouteImport.update({
+  id: '/subscriptions',
+  path: '/subscriptions',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const UsersIndexRoute = UsersIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => SettingsEmailsRouteRoute,
+  getParentRoute: () => UsersRouteRoute,
 } as any)
-const SettingsAutomaticEmailsIndexRoute =
-  SettingsAutomaticEmailsIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => SettingsAutomaticEmailsRouteRoute,
-  } as any)
-const SettingsAnnouncementsIndexRoute =
-  SettingsAnnouncementsIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => SettingsAnnouncementsRouteRoute,
-  } as any)
+const UsersUserIdRoute = UsersUserIdRouteImport.update({
+  id: '/$userId',
+  path: '/$userId',
+  getParentRoute: () => UsersRouteRoute,
+} as any)
 const LIdIndexRoute = LIdIndexRouteImport.update({
   id: '/l/$id/',
   path: '/l/$id/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsEmailsNewRoute = SettingsEmailsNewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => SettingsEmailsRouteRoute,
+const LIdFaviconRoute = LIdFaviconRouteImport.update({
+  id: '/l/$id/favicon',
+  path: '/l/$id/favicon',
+  getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsEmailsSendoutIdRoute = SettingsEmailsSendoutIdRouteImport.update({
-  id: '/$sendoutId',
-  path: '/$sendoutId',
-  getParentRoute: () => SettingsEmailsRouteRoute,
-} as any)
-const SettingsAutomaticEmailsKindRoute =
-  SettingsAutomaticEmailsKindRouteImport.update({
-    id: '/$kind',
-    path: '/$kind',
-    getParentRoute: () => SettingsAutomaticEmailsRouteRoute,
-  } as any)
-const SettingsAnnouncementsNewRoute =
-  SettingsAnnouncementsNewRouteImport.update({
-    id: '/new',
-    path: '/new',
+const SettingsAnnouncementsIndexRoute =
+  SettingsAnnouncementsIndexRouteImport.update({
+    id: '/',
+    path: '/',
     getParentRoute: () => SettingsAnnouncementsRouteRoute,
   } as any)
 const SettingsAnnouncementsIdRoute = SettingsAnnouncementsIdRouteImport.update({
@@ -263,10 +235,38 @@ const SettingsAnnouncementsIdRoute = SettingsAnnouncementsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => SettingsAnnouncementsRouteRoute,
 } as any)
-const LIdFaviconRoute = LIdFaviconRouteImport.update({
-  id: '/l/$id/favicon',
-  path: '/l/$id/favicon',
-  getParentRoute: () => rootRouteImport,
+const SettingsAnnouncementsNewRoute =
+  SettingsAnnouncementsNewRouteImport.update({
+    id: '/new',
+    path: '/new',
+    getParentRoute: () => SettingsAnnouncementsRouteRoute,
+  } as any)
+const SettingsAutomaticEmailsIndexRoute =
+  SettingsAutomaticEmailsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => SettingsAutomaticEmailsRouteRoute,
+  } as any)
+const SettingsAutomaticEmailsKindRoute =
+  SettingsAutomaticEmailsKindRouteImport.update({
+    id: '/$kind',
+    path: '/$kind',
+    getParentRoute: () => SettingsAutomaticEmailsRouteRoute,
+  } as any)
+const SettingsEmailsIndexRoute = SettingsEmailsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SettingsEmailsRouteRoute,
+} as any)
+const SettingsEmailsSendoutIdRoute = SettingsEmailsSendoutIdRouteImport.update({
+  id: '/$sendoutId',
+  path: '/$sendoutId',
+  getParentRoute: () => SettingsEmailsRouteRoute,
+} as any)
+const SettingsEmailsNewRoute = SettingsEmailsNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => SettingsEmailsRouteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -547,53 +547,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/verify': {
-      id: '/verify'
-      path: '/verify'
-      fullPath: '/verify'
-      preLoaderRoute: typeof VerifyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/register': {
-      id: '/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof RegisterRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/oauth-callback': {
-      id: '/oauth-callback'
-      path: '/oauth-callback'
-      fullPath: '/oauth-callback'
-      preLoaderRoute: typeof OauthCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/invitations': {
-      id: '/invitations'
-      path: '/invitations'
-      fullPath: '/invitations'
-      preLoaderRoute: typeof InvitationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/forgot-password': {
-      id: '/forgot-password'
-      path: '/forgot-password'
-      fullPath: '/forgot-password'
-      preLoaderRoute: typeof ForgotPasswordRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/analytics': {
@@ -603,18 +561,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnalyticsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/users': {
-      id: '/users'
-      path: '/users'
-      fullPath: '/users'
-      preLoaderRoute: typeof UsersRouteRouteImport
+    '/announcements': {
+      id: '/announcements'
+      path: '/announcements'
+      fullPath: '/announcements'
+      preLoaderRoute: typeof AnnouncementsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteRouteImport
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invitations': {
+      id: '/invitations'
+      path: '/invitations'
+      fullPath: '/invitations'
+      preLoaderRoute: typeof InvitationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/nodes': {
@@ -624,33 +596,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NodesRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/announcements': {
-      id: '/announcements'
-      path: '/announcements'
-      fullPath: '/announcements'
-      preLoaderRoute: typeof AnnouncementsRouteRouteImport
+    '/oauth-callback': {
+      id: '/oauth-callback'
+      path: '/oauth-callback'
+      fullPath: '/oauth-callback'
+      preLoaderRoute: typeof OauthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/users/': {
-      id: '/users/'
-      path: '/'
-      fullPath: '/users/'
-      preLoaderRoute: typeof UsersIndexRouteImport
-      parentRoute: typeof UsersRouteRoute
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/settings/': {
-      id: '/settings/'
-      path: '/'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof SettingsIndexRouteImport
-      parentRoute: typeof SettingsRouteRoute
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/users': {
+      id: '/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof UsersRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify': {
+      id: '/verify'
+      path: '/verify'
+      fullPath: '/verify'
+      preLoaderRoute: typeof VerifyRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/announcements/': {
       id: '/announcements/'
@@ -659,82 +645,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AnnouncementsIndexRouteImport
       parentRoute: typeof AnnouncementsRouteRoute
     }
-    '/users/$userId': {
-      id: '/users/$userId'
-      path: '/$userId'
-      fullPath: '/users/$userId'
-      preLoaderRoute: typeof UsersUserIdRouteImport
-      parentRoute: typeof UsersRouteRoute
-    }
-    '/settings/subscriptions': {
-      id: '/settings/subscriptions'
-      path: '/subscriptions'
-      fullPath: '/settings/subscriptions'
-      preLoaderRoute: typeof SettingsSubscriptionsRouteImport
-      parentRoute: typeof SettingsRouteRoute
-    }
-    '/settings/resource-links': {
-      id: '/settings/resource-links'
-      path: '/resource-links'
-      fullPath: '/settings/resource-links'
-      preLoaderRoute: typeof SettingsResourceLinksRouteImport
-      parentRoute: typeof SettingsRouteRoute
-    }
-    '/settings/notifications': {
-      id: '/settings/notifications'
-      path: '/notifications'
-      fullPath: '/settings/notifications'
-      preLoaderRoute: typeof SettingsNotificationsRouteImport
-      parentRoute: typeof SettingsRouteRoute
-    }
-    '/settings/monitoring': {
-      id: '/settings/monitoring'
-      path: '/monitoring'
-      fullPath: '/settings/monitoring'
-      preLoaderRoute: typeof SettingsMonitoringRouteImport
-      parentRoute: typeof SettingsRouteRoute
-    }
-    '/settings/management-api': {
-      id: '/settings/management-api'
-      path: '/management-api'
-      fullPath: '/settings/management-api'
-      preLoaderRoute: typeof SettingsManagementApiRouteImport
-      parentRoute: typeof SettingsRouteRoute
-    }
-    '/settings/database': {
-      id: '/settings/database'
-      path: '/database'
-      fullPath: '/settings/database'
-      preLoaderRoute: typeof SettingsDatabaseRouteImport
-      parentRoute: typeof SettingsRouteRoute
-    }
-    '/settings/connected-apps': {
-      id: '/settings/connected-apps'
-      path: '/connected-apps'
-      fullPath: '/settings/connected-apps'
-      preLoaderRoute: typeof SettingsConnectedAppsRouteImport
-      parentRoute: typeof SettingsRouteRoute
-    }
-    '/oidc/error': {
-      id: '/oidc/error'
-      path: '/oidc/error'
-      fullPath: '/oidc/error'
-      preLoaderRoute: typeof OidcErrorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/oidc/authorize': {
-      id: '/oidc/authorize'
-      path: '/oidc/authorize'
-      fullPath: '/oidc/authorize'
-      preLoaderRoute: typeof OidcAuthorizeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/nodes/new': {
-      id: '/nodes/new'
-      path: '/new'
-      fullPath: '/nodes/new'
-      preLoaderRoute: typeof NodesNewRouteImport
-      parentRoute: typeof NodesRouteRoute
+    '/announcements/$id': {
+      id: '/announcements/$id'
+      path: '/$id'
+      fullPath: '/announcements/$id'
+      preLoaderRoute: typeof AnnouncementsIdRouteImport
+      parentRoute: typeof AnnouncementsRouteRoute
     }
     '/nodes/$nodeId': {
       id: '/nodes/$nodeId'
@@ -743,25 +659,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NodesNodeIdRouteImport
       parentRoute: typeof NodesRouteRoute
     }
-    '/announcements/$id': {
-      id: '/announcements/$id'
-      path: '/$id'
-      fullPath: '/announcements/$id'
-      preLoaderRoute: typeof AnnouncementsIdRouteImport
-      parentRoute: typeof AnnouncementsRouteRoute
+    '/nodes/new': {
+      id: '/nodes/new'
+      path: '/new'
+      fullPath: '/nodes/new'
+      preLoaderRoute: typeof NodesNewRouteImport
+      parentRoute: typeof NodesRouteRoute
     }
-    '/settings/emails': {
-      id: '/settings/emails'
-      path: '/emails'
-      fullPath: '/settings/emails'
-      preLoaderRoute: typeof SettingsEmailsRouteRouteImport
-      parentRoute: typeof SettingsRouteRoute
+    '/oidc/authorize': {
+      id: '/oidc/authorize'
+      path: '/oidc/authorize'
+      fullPath: '/oidc/authorize'
+      preLoaderRoute: typeof OidcAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/settings/automatic-emails': {
-      id: '/settings/automatic-emails'
-      path: '/automatic-emails'
-      fullPath: '/settings/automatic-emails'
-      preLoaderRoute: typeof SettingsAutomaticEmailsRouteRouteImport
+    '/oidc/error': {
+      id: '/oidc/error'
+      path: '/oidc/error'
+      fullPath: '/oidc/error'
+      preLoaderRoute: typeof OidcErrorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/': {
+      id: '/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
       parentRoute: typeof SettingsRouteRoute
     }
     '/settings/announcements': {
@@ -771,26 +694,82 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAnnouncementsRouteRouteImport
       parentRoute: typeof SettingsRouteRoute
     }
-    '/settings/emails/': {
-      id: '/settings/emails/'
-      path: '/'
-      fullPath: '/settings/emails/'
-      preLoaderRoute: typeof SettingsEmailsIndexRouteImport
-      parentRoute: typeof SettingsEmailsRouteRoute
+    '/settings/automatic-emails': {
+      id: '/settings/automatic-emails'
+      path: '/automatic-emails'
+      fullPath: '/settings/automatic-emails'
+      preLoaderRoute: typeof SettingsAutomaticEmailsRouteRouteImport
+      parentRoute: typeof SettingsRouteRoute
     }
-    '/settings/automatic-emails/': {
-      id: '/settings/automatic-emails/'
-      path: '/'
-      fullPath: '/settings/automatic-emails/'
-      preLoaderRoute: typeof SettingsAutomaticEmailsIndexRouteImport
-      parentRoute: typeof SettingsAutomaticEmailsRouteRoute
+    '/settings/connected-apps': {
+      id: '/settings/connected-apps'
+      path: '/connected-apps'
+      fullPath: '/settings/connected-apps'
+      preLoaderRoute: typeof SettingsConnectedAppsRouteImport
+      parentRoute: typeof SettingsRouteRoute
     }
-    '/settings/announcements/': {
-      id: '/settings/announcements/'
+    '/settings/database': {
+      id: '/settings/database'
+      path: '/database'
+      fullPath: '/settings/database'
+      preLoaderRoute: typeof SettingsDatabaseRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/emails': {
+      id: '/settings/emails'
+      path: '/emails'
+      fullPath: '/settings/emails'
+      preLoaderRoute: typeof SettingsEmailsRouteRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/management-api': {
+      id: '/settings/management-api'
+      path: '/management-api'
+      fullPath: '/settings/management-api'
+      preLoaderRoute: typeof SettingsManagementApiRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/monitoring': {
+      id: '/settings/monitoring'
+      path: '/monitoring'
+      fullPath: '/settings/monitoring'
+      preLoaderRoute: typeof SettingsMonitoringRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/notifications': {
+      id: '/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof SettingsNotificationsRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/resource-links': {
+      id: '/settings/resource-links'
+      path: '/resource-links'
+      fullPath: '/settings/resource-links'
+      preLoaderRoute: typeof SettingsResourceLinksRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/subscriptions': {
+      id: '/settings/subscriptions'
+      path: '/subscriptions'
+      fullPath: '/settings/subscriptions'
+      preLoaderRoute: typeof SettingsSubscriptionsRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/users/': {
+      id: '/users/'
       path: '/'
-      fullPath: '/settings/announcements/'
-      preLoaderRoute: typeof SettingsAnnouncementsIndexRouteImport
-      parentRoute: typeof SettingsAnnouncementsRouteRoute
+      fullPath: '/users/'
+      preLoaderRoute: typeof UsersIndexRouteImport
+      parentRoute: typeof UsersRouteRoute
+    }
+    '/users/$userId': {
+      id: '/users/$userId'
+      path: '/$userId'
+      fullPath: '/users/$userId'
+      preLoaderRoute: typeof UsersUserIdRouteImport
+      parentRoute: typeof UsersRouteRoute
     }
     '/l/$id/': {
       id: '/l/$id/'
@@ -799,32 +778,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LIdIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings/emails/new': {
-      id: '/settings/emails/new'
-      path: '/new'
-      fullPath: '/settings/emails/new'
-      preLoaderRoute: typeof SettingsEmailsNewRouteImport
-      parentRoute: typeof SettingsEmailsRouteRoute
+    '/l/$id/favicon': {
+      id: '/l/$id/favicon'
+      path: '/l/$id/favicon'
+      fullPath: '/l/$id/favicon'
+      preLoaderRoute: typeof LIdFaviconRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/settings/emails/$sendoutId': {
-      id: '/settings/emails/$sendoutId'
-      path: '/$sendoutId'
-      fullPath: '/settings/emails/$sendoutId'
-      preLoaderRoute: typeof SettingsEmailsSendoutIdRouteImport
-      parentRoute: typeof SettingsEmailsRouteRoute
-    }
-    '/settings/automatic-emails/$kind': {
-      id: '/settings/automatic-emails/$kind'
-      path: '/$kind'
-      fullPath: '/settings/automatic-emails/$kind'
-      preLoaderRoute: typeof SettingsAutomaticEmailsKindRouteImport
-      parentRoute: typeof SettingsAutomaticEmailsRouteRoute
-    }
-    '/settings/announcements/new': {
-      id: '/settings/announcements/new'
-      path: '/new'
-      fullPath: '/settings/announcements/new'
-      preLoaderRoute: typeof SettingsAnnouncementsNewRouteImport
+    '/settings/announcements/': {
+      id: '/settings/announcements/'
+      path: '/'
+      fullPath: '/settings/announcements/'
+      preLoaderRoute: typeof SettingsAnnouncementsIndexRouteImport
       parentRoute: typeof SettingsAnnouncementsRouteRoute
     }
     '/settings/announcements/$id': {
@@ -834,12 +799,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAnnouncementsIdRouteImport
       parentRoute: typeof SettingsAnnouncementsRouteRoute
     }
-    '/l/$id/favicon': {
-      id: '/l/$id/favicon'
-      path: '/l/$id/favicon'
-      fullPath: '/l/$id/favicon'
-      preLoaderRoute: typeof LIdFaviconRouteImport
-      parentRoute: typeof rootRouteImport
+    '/settings/announcements/new': {
+      id: '/settings/announcements/new'
+      path: '/new'
+      fullPath: '/settings/announcements/new'
+      preLoaderRoute: typeof SettingsAnnouncementsNewRouteImport
+      parentRoute: typeof SettingsAnnouncementsRouteRoute
+    }
+    '/settings/automatic-emails/': {
+      id: '/settings/automatic-emails/'
+      path: '/'
+      fullPath: '/settings/automatic-emails/'
+      preLoaderRoute: typeof SettingsAutomaticEmailsIndexRouteImport
+      parentRoute: typeof SettingsAutomaticEmailsRouteRoute
+    }
+    '/settings/automatic-emails/$kind': {
+      id: '/settings/automatic-emails/$kind'
+      path: '/$kind'
+      fullPath: '/settings/automatic-emails/$kind'
+      preLoaderRoute: typeof SettingsAutomaticEmailsKindRouteImport
+      parentRoute: typeof SettingsAutomaticEmailsRouteRoute
+    }
+    '/settings/emails/': {
+      id: '/settings/emails/'
+      path: '/'
+      fullPath: '/settings/emails/'
+      preLoaderRoute: typeof SettingsEmailsIndexRouteImport
+      parentRoute: typeof SettingsEmailsRouteRoute
+    }
+    '/settings/emails/$sendoutId': {
+      id: '/settings/emails/$sendoutId'
+      path: '/$sendoutId'
+      fullPath: '/settings/emails/$sendoutId'
+      preLoaderRoute: typeof SettingsEmailsSendoutIdRouteImport
+      parentRoute: typeof SettingsEmailsRouteRoute
+    }
+    '/settings/emails/new': {
+      id: '/settings/emails/new'
+      path: '/new'
+      fullPath: '/settings/emails/new'
+      preLoaderRoute: typeof SettingsEmailsNewRouteImport
+      parentRoute: typeof SettingsEmailsRouteRoute
     }
   }
 }
