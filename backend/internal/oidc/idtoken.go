@@ -5,8 +5,8 @@ import (
 	"encoding/base64"
 	"slices"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/pocketbase/pocketbase/core"
 )
 
 // UserClaims are the claims about a User that scope releases. The ID token

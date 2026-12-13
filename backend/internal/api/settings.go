@@ -5,8 +5,8 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 
-	"github.com/pocketbase/pocketbase/apis"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
 	"hysterical-panel/internal/sendouts"
 	"hysterical-panel/internal/token"

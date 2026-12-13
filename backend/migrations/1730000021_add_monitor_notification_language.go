@@ -3,8 +3,8 @@ package migrations
 import (
 	"errors"
 
-	"github.com/pocketbase/pocketbase/core"
-	m "github.com/pocketbase/pocketbase/migrations"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	m "ganigeorgiev.com/pocketbase/pocketbase/migrations"
 )
 
 // Add the language selected by each Monitor and snapshot it onto Alerts so a

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"github.com/go-webauthn/webauthn/webauthn"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/router"
 
 	"hysterical-panel/internal/cryptobox"
 	"hysterical-panel/internal/notifications"

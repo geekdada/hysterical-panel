@@ -3,8 +3,8 @@ package api
 import (
 	"sort"
 
-	"github.com/pocketbase/pocketbase/apis"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // currentSpeedTopUsers caps the per-user list on a Node's Current Speed.

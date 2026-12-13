@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
 	"hysterical-panel/internal/cryptobox"
 	"hysterical-panel/internal/notifications"

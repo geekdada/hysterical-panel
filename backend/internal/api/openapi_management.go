@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/getkin/kin-openapi/openapi3"
-	"github.com/pocketbase/pocketbase/core"
 
 	"hysterical-panel/internal/version"
 )

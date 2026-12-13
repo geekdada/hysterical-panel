@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/spf13/cobra"
 
 	"hysterical-panel/internal/cryptobox"

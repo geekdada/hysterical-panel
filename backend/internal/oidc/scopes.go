@@ -3,7 +3,7 @@ package oidc
 import (
 	"slices"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // knownScopes is the canonical order scopes are stored and returned in.

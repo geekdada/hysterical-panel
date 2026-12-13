@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"time"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/hook"
 	"github.com/go-webauthn/webauthn/webauthn"
-	"github.com/pocketbase/pocketbase/apis"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/hook"
 
 	"hysterical-panel/internal/cryptobox"
 	"hysterical-panel/internal/ipmeta"
@@ -226,7 +226,10 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 	se.Router.POST("/api/panel/passkeys/confirmation/finish", h.passkeyConfirmationFinish)
 
 	// Public OIDC abort for a User who is not signed in to the panel.
-	se.Router.POST("/api/panel/oidc/requests/{handle}/abort", h.abortOIDCAuthorizationRequest).Bind(h.requireOIDCServing())
+	// Allow stale panel cookies so signed-out browsers can still abort a pending request.
+	se.Router.POST("/api/panel/oidc/requests/{handle}/abort", h.abortOIDCAuthorizationRequest).
+		Unbind(apis.DefaultRejectUnknownTokenMiddlewareId).
+		Bind(h.requireOIDCServing())
 
 	// Public OAuth2 provider redirect_uri — no auth required. Kept out of
 	// openapi.go because providers call it, not the panel UI client.

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"hysterical-panel/internal/subscriptions"
 )
 

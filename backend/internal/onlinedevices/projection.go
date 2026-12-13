@@ -2,7 +2,7 @@
 package onlinedevices
 
 import (
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // DeleteNodeCounts removes every per-user count currently attributed to nodeID.

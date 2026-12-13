@@ -3,8 +3,8 @@ package panelserve
 import (
 	"net/http"
 
-	"github.com/pocketbase/pocketbase/apis"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // panelCorsMiddlewareId must differ from apis.DefaultCorsMiddlewareId ("pbCors").

@@ -1,7 +1,7 @@
 package api
 
 import (
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 func (h *Handlers) handlePanelConfig(e *core.RequestEvent) error {
