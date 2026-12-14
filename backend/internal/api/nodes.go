@@ -52,14 +52,26 @@ func (h *Handlers) nodeRefByID(nodeID string) map[string]any {
 	}
 }
 
+func (h *Handlers) serializeNode(n *core.Record) (map[string]any, error) {
+	stats, err := loadSingleNodeSpeedStats(h.app, n.Id, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	return publicNodeWithStats(n, stats), nil
+}
+
 func (h *Handlers) listNodes(e *core.RequestEvent) error {
 	nodes, err := h.app.FindRecordsByFilter("nodes", activeNodesFilter, "-created", 0, 0)
 	if err != nil {
 		return apis.NewBadRequestError("failed to list nodes", err)
 	}
+	statsByNode, err := loadAllNodeSpeedStats(h.app, time.Now().UTC())
+	if err != nil {
+		return apis.NewBadRequestError("failed to read node speed stats", err)
+	}
 	out := make([]map[string]any, 0, len(nodes))
 	for _, n := range nodes {
-		out = append(out, publicNode(n))
+		out = append(out, publicNodeWithStats(n, statsByNode[n.Id]))
 	}
 	return ok(e, out)
 }
@@ -69,7 +81,11 @@ func (h *Handlers) getNode(e *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	return ok(e, publicNode(n))
+	body, err := h.serializeNode(n)
+	if err != nil {
+		return apis.NewBadRequestError("failed to read node speed stats", err)
+	}
+	return ok(e, body)
 }
 
 func (h *Handlers) createNode(e *core.RequestEvent) error {
@@ -183,7 +199,11 @@ func (h *Handlers) applyNodeUpdate(e *core.RequestEvent, n *core.Record, in node
 			return apis.NewBadRequestError("failed to cancel node alerts", err)
 		}
 	}
-	return ok(e, publicNode(n))
+	body, err := h.serializeNode(n)
+	if err != nil {
+		return apis.NewBadRequestError("failed to read node speed stats", err)
+	}
+	return ok(e, body)
 }
 
 func (h *Handlers) deleteNode(e *core.RequestEvent) error {
@@ -262,8 +282,12 @@ func (h *Handlers) resetNodeAPISecret(e *core.RequestEvent) error {
 	if err := h.app.Save(n); err != nil {
 		return apis.NewBadRequestError("failed to reset api secret", err)
 	}
+	body, err := h.serializeNode(n)
+	if err != nil {
+		return apis.NewBadRequestError("failed to read node speed stats", err)
+	}
 	return ok(e, map[string]any{
 		"api_secret": secret,
-		"node":       publicNode(n),
+		"node":       body,
 	})
 }

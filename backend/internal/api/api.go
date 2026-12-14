@@ -408,6 +408,10 @@ func (h *Handlers) nodesForUser(_ string) ([]*core.Record, error) {
 
 // publicNode strips the secret and derives a health field.
 func publicNode(n *core.Record) map[string]any {
+	return publicNodeWithStats(n, nodeSpeedStats{})
+}
+
+func publicNodeWithStats(n *core.Record, stats nodeSpeedStats) map[string]any {
 	health := "never"
 	if n.GetString("last_error") != "" {
 		health = "error"
@@ -429,6 +433,9 @@ func publicNode(n *core.Record) map[string]any {
 		"health":           health,
 		"current_tx_speed": n.GetInt("current_tx_speed"),
 		"current_rx_speed": n.GetInt("current_rx_speed"),
+		"peak_speed_24h":   nullableInt64(stats.PeakSpeed24h),
+		"peak_speed_1h":    nullableInt64(stats.PeakSpeed1h),
+		"average_speed_1h": nullableInt64(stats.AverageSpeed1h),
 		"online_devices":   onlineDevices,
 	}
 }
