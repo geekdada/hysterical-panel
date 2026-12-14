@@ -91,7 +91,7 @@ func TestNodeEndpointsReturnSpeedStatsAndPreserveHistoryWhenDisabled(t *testing.
 	}
 
 	now := time.Now().UTC()
-	createSpeedTestObservation(t, app, first.Id, now.Add(-2*time.Hour), 10, 5000, 3000) // 800 B/s
+	createSpeedTestObservation(t, app, first.Id, now.Add(-2*time.Hour), 10, 5000, 3000)    // 800 B/s
 	createSpeedTestObservation(t, app, first.Id, now.Add(-10*time.Minute), 20, 1000, 3000) // 200 B/s
 
 	var single Node
