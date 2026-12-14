@@ -50,6 +50,9 @@ var (
 		Health:         "ok",
 		CurrentTxSpeed: 131072,
 		CurrentRxSpeed: 524288,
+		PeakSpeed24h:   int64Ptr(1572864),
+		PeakSpeed1h:    int64Ptr(1048576),
+		AverageSpeed1h: int64Ptr(655360),
 		OnlineDevices:  int64Ptr(12),
 	}
 	exampleDisabledNode = func() Node {

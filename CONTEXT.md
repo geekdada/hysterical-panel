@@ -104,6 +104,14 @@ _Avoid_: scraper, syncer, meter, poller, importer
 Average tx/rx bytes per second over the Collector's most recent successful poll interval, for a Node or for one User on one Node. It is an interval average, not an instantaneous rate, and it is not Live. A User's Current Speed on a Node counts only Traffic that was counted, so a disabled User's speed is zero, and the User speeds on a Node add up to the Node's Current Speed. An unhealthy, disabled or Soft-deleted Node has zero Current Speed for itself and for every User on it.
 _Avoid_: realtime speed, bandwidth, instantaneous rate, throughput
 
+**Peak Speed**:
+The highest combined (tx + rx) bytes per second recorded in any single Observation for a Node within a rolling window (1h or 24h). Unknown when the window has no Observations; unlike Current Speed, disabling a Node leaves past Observations in effect until they age out.
+_Avoid_: max speed, maximum speed, top speed, burst speed
+
+**Average Speed**:
+The elapsed-time-weighted combined (tx + rx) bytes per second across a Node's Observations within a rolling 1h window. Unknown when the window has no Observations; missing intervals are omitted rather than counted as zero, and disabling a Node leaves past Observations in effect until they age out.
+_Avoid_: mean speed, avg bandwidth, throughput
+
 **Live**:
 An on-demand, uncached diagnostic snapshot of current streams for a User or a Node, pulled from Nodes at request time. Not Traffic or Online Device Count; not persisted.
 _Avoid_: realtime monitor, session log, online status (as the feature name), telemetry dump
@@ -165,7 +173,7 @@ An explicit administrator-initiated verification delivery to one Notification Ch
 _Avoid_: alert, rule run, manual message (as the feature name)
 
 **Observation**:
-A timestamped interval of Node monitoring data, expressed as observed bytes and elapsed time. Missing Observations mean unknown data rather than zero Traffic.
+A timestamped Collector poll interval for a Node, expressed as observed counted tx/rx bytes and elapsed time. Shared by Node Monitors, Peak Speed, and Average Speed; missing Observations mean unknown data rather than zero Traffic.
 _Avoid_: sample (as the domain noun), metric row, Traffic bucket
 
 **Monitor**:

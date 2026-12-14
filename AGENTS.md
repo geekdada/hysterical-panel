@@ -160,6 +160,7 @@ hysterical-panel/
 │           ├── api.go          路由注册 + 4 个鉴权守卫（含 verified / active 门禁）+ 脱敏辅助 + nodesForUser
 │           ├── config.go       公开 GET /api/panel/config（静态字段 + 实时 app 名称与注册开关 + passkeys 标志）
 │           ├── nodes.go        节点 CRUD + 连通性测试 + 软删除（deleted_at）+ reset-api-secret
+│           ├── node_speed_stats.go 基于 Observation 的 Node 24h/1h Peak Speed 与 1h Average Speed 聚合
 │           ├── users.go        用户 CRUD + reset-auth-string
 │           ├── password.go     本人修改面板密码（不校验旧密码，返回新 token）
 │           ├── users_list.go   分页 / 排序 / 筛选的用户列表 + /users/stats
@@ -267,7 +268,7 @@ hysterical-panel/
 
 `notification_channels`：admin 管理的一条出站目的地配置。`name` + 隐藏的大小写归一化 `name_key` 唯一；`service` 是非秘密的 Beszel-compatible Shoutrrr service；完整 URL 落在隐藏的 **AES-GCM 密文** `url_encrypted`，普通 API 永不返回。`enabled` 默认 false；`last_test_status`（`never`/`succeeded`/`failed`）及安全错误码记录显式测试结果。**一条 Channel 只含一个 URL；触发逻辑属于 Monitor。** 已保存 URL 只可经当前 admin 的新鲜、单次、Channel-scoped passkey assertion reveal。
 
-`monitor_observations`：Collector 成功采集后写入的 Node 时间区间点（`observed_at`、`elapsed_seconds`、`tx_bytes`、`rx_bytes`），保留 25 小时。漏采不补零；首轮没有可靠 elapsed 时不写。
+`monitor_observations`：Collector 成功采集后写入的 Node 时间区间点（`observed_at`、`elapsed_seconds`、`tx_bytes`、`rx_bytes`），保留 25 小时，供 Node Monitor 及 Node 的 24h/1h Peak Speed、1h Average Speed 读时聚合共用。漏采不补零；首轮没有可靠 elapsed 时不写。
 
 `monitors` / `alerts` / `alert_deliveries`：Monitor 以 `kind + typed config JSON` 定义条件、severity 与可选 Channels。Node Monitor（offline / high-traffic）另有 1m–24h evaluation window 与 Node scope，每 5s 评估；User Monitor（`low_allowance` 的 `threshold_percent` 1–99、`expiring_subscription` 的 `threshold_days` 1–90）没有这两个字段（API 返回 null），每 60s 评估所有 active、verified、有当前订阅的 User。Alert 按 Monitor+Node 或 Monitor+User 维护 `firing`→`resolved|cancelled` 生命周期，`node` / `user` 恰有其一；User Alert 存 `user_email_snapshot`，User 被删除时先以 `user_deleted` cancel 再由 PocketBase 清空引用，停用/未验证以 `user_unavailable`、无当前订阅以 `subscription_ended` 静默 cancel。历史保留 30 天；Notification 异步、3 并发、每 Channel 只尝试一次，失败只存安全错误码。
 

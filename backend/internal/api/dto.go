@@ -15,6 +15,9 @@ type Node struct {
 	Health         string `json:"health"` // "ok" | "error" | "never"
 	CurrentTxSpeed int64  `json:"current_tx_speed"`
 	CurrentRxSpeed int64  `json:"current_rx_speed"`
+	PeakSpeed24h   *int64 `json:"peak_speed_24h"`
+	PeakSpeed1h    *int64 `json:"peak_speed_1h"`
+	AverageSpeed1h *int64 `json:"average_speed_1h"`
 	OnlineDevices  *int64 `json:"online_devices"`
 }
 

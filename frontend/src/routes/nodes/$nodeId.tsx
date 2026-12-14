@@ -307,9 +307,9 @@ function DetailRail({ node, loading }: { node: Node | null; loading: boolean }) 
   if (loading) {
     return (
       <div className="overflow-hidden rounded-lg border bg-surface">
-        {[4, 3].map((count, row) => (
+        {[4, 3, 3].map((count, row) => (
           <div
-            key={count}
+            key={row}
             className={cn(
               "grid divide-y divide-border sm:divide-x sm:divide-y-0",
               row === 0
@@ -378,6 +378,41 @@ function DetailRail({ node, loading }: { node: Node | null; loading: boolean }) 
         <RailItem label={m.node_rail_rx_speed()} valueClassName={railValueRow}>
           <span className={railMono}>
             <span className="text-muted">↓</span> {formatBytesPerSecond(rxSpeed)}
+          </span>
+        </RailItem>
+      </div>
+      <div className="grid divide-y divide-border border-t border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <RailItem
+          label={m.node_rail_average_speed_1h()}
+          hint={m.node_rail_average_speed_1h_hint()}
+          valueClassName={railValueRow}
+        >
+          <span className={railMono}>
+            {node?.average_speed_1h == null
+              ? m.common_em_dash()
+              : formatBytesPerSecond(node.average_speed_1h)}
+          </span>
+        </RailItem>
+        <RailItem
+          label={m.node_rail_peak_speed_1h()}
+          hint={m.node_rail_peak_speed_1h_hint()}
+          valueClassName={railValueRow}
+        >
+          <span className={railMono}>
+            {node?.peak_speed_1h == null
+              ? m.common_em_dash()
+              : formatBytesPerSecond(node.peak_speed_1h)}
+          </span>
+        </RailItem>
+        <RailItem
+          label={m.node_rail_peak_speed_24h()}
+          hint={m.node_rail_peak_speed_24h_hint()}
+          valueClassName={railValueRow}
+        >
+          <span className={railMono}>
+            {node?.peak_speed_24h == null
+              ? m.common_em_dash()
+              : formatBytesPerSecond(node.peak_speed_24h)}
           </span>
         </RailItem>
       </div>
