@@ -58,10 +58,6 @@
   /* Border Radius */
   --radius: 0.5rem;
   --field-radius: 0.5rem;
-
-  /* Font Family */
-  /* Make sure to load Inter font in your app */
-  --font-sans: var(--font-inter);
 }
 
 .dark,
@@ -103,80 +99,116 @@
   --image-outline: rgb(255 255 255 / 0.1);
 }
 
-body {
-  letter-spacing: -0.011em;
-  font-feature-settings: "cv01", "cv11", "ss03";
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+@layer base {
+  body {
+    letter-spacing: -0.011em;
+    font-feature-settings: "cv01", "cv11", "ss03";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Headings sit a touch tighter, the way Inter reads in Linear. */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.018em;
+  }
 }
 
-/* Inter benefits from tight tracking, while compact monospace faces become
- * visually dense and heavier when they inherit it. */
-.font-mono {
-  letter-spacing: 0;
-}
+/* HeroUI component overrides live in @layer components (after @heroui/styles)
+ * so they win over HeroUI defaults by source order without clobbering
+ * per-instance Tailwind utilities (e.g. size-6 on InfoHint, h-8 on pickers,
+ * tracking-widest on OTP inputs). */
+@layer components {
+  /* Inter benefits from tight tracking, while compact monospace faces become
+   * visually dense and heavier when they inherit it. */
+  .font-mono {
+    letter-spacing: 0;
+  }
 
-/* Headings sit a touch tighter, the way Inter reads in Linear. */
-h1,
-h2,
-h3 {
-  letter-spacing: -0.018em;
-}
+  /* The active crumb reads heavier than its muted ancestors, the way Linear
+   * weights the current location. */
+  .breadcrumbs .breadcrumbs__link[data-current="true"] {
+    font-weight: 600;
+    color: var(--foreground);
+  }
 
-/* The active crumb reads heavier than its muted ancestors, the way Linear
- * weights the current location. Unlayered, so it wins over HeroUI's font-medium. */
-.breadcrumbs__link[data-current="true"] {
-  font-weight: 600;
-  color: var(--foreground);
-}
+  /* Chips should stay on a single line rather than wrapping character-by-character
+   * inside narrow table cells or flex rows. */
+  .chip {
+    white-space: nowrap;
+  }
 
-/* Linear buttons are small-radius rounded rectangles, not full pills. Unlayered
- * so it wins over HeroUI's rounded-3xl on the base .button. */
-.button {
-  border-radius: var(--radius);
-}
-
-/* Secondary reads as a quiet, hairline-bordered action with neutral text.
- * HeroUI's default paints it as an accent-colored label on a flat gray fill,
- * which conflicts with reserving the accent for links / focus / primary. */
-.button--secondary {
-  --button-bg: transparent;
-  --button-bg-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
-  --button-bg-pressed: color-mix(in oklab, var(--foreground) 10%, transparent);
-  --button-fg: var(--foreground);
-  border: 1px solid var(--border);
-}
-
-.number-field button {
-  --border-width-field: 0;
-}
-
-/* HeroUI's default heights (40/36px) read tall against the ~13px base and dense
- * layout. Drop the default and small sizes a step, keeping a mobile touch bump. */
-.button {
-  height: 2.25rem;
-}
-.button--sm {
-  height: 2rem;
-}
-.button--icon-only {
-  width: 2.25rem;
-}
-.button--icon-only.button--sm {
-  width: 2rem;
-}
-@media (min-width: 48rem) {
+  /* Linear buttons are small-radius rounded rectangles, not full pills. */
   .button {
-    height: 2rem;
+    border-radius: var(--radius);
+  }
+
+  /* Secondary reads as a quiet, hairline-bordered action with neutral text.
+   * HeroUI's default paints it as an accent-colored label on a flat gray fill,
+   * which conflicts with reserving the accent for links / focus / primary. */
+  .button--secondary {
+    --button-bg: transparent;
+    --button-bg-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+    --button-bg-pressed: color-mix(in oklab, var(--foreground) 10%, transparent);
+    --button-fg: var(--foreground);
+    border: 1px solid var(--border);
+  }
+
+  .number-field button {
+    --border-width-field: 0;
+  }
+
+  /* HeroUI fixes .number-field__group and .date-input-group at h-9 (36px) with
+   * overflow-hidden, while their mobile 16px inputs (py-2 + 24px line-height)
+   * are 40px tall, clipping the bottom and shifting content downward. Let them
+   * size to their input (matching .input), stretch steppers to the row height,
+   * and collapse unused 40px side tracks when stepper buttons are omitted. */
+  .number-field__group {
+    height: auto;
+    min-height: 2.25rem;
+    align-items: stretch;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+  }
+  .number-field__group:not(:has([slot="decrement"])):not(:has([slot="increment"])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .number-field__decrement-button,
+  .number-field__increment-button {
+    height: auto;
+  }
+  .date-input-group {
+    height: auto;
+    min-height: 2.25rem;
+  }
+
+  /* HeroUI's default heights (40/36px) read tall against the ~13px base and dense
+   * layout. Drop the default and small sizes a step, keeping a mobile touch bump. */
+  .button {
+    height: 2.25rem;
   }
   .button--sm {
-    height: 1.75rem;
+    height: 2rem;
   }
   .button--icon-only {
-    width: 2rem;
+    width: 2.25rem;
   }
   .button--icon-only.button--sm {
-    width: 1.75rem;
+    width: 2rem;
+  }
+  @media (min-width: 48rem) {
+    .button {
+      height: 2rem;
+    }
+    .button--sm {
+      height: 1.75rem;
+    }
+    .button--icon-only {
+      width: 2rem;
+    }
+    .button--icon-only.button--sm {
+      width: 1.75rem;
+    }
   }
 }
 

@@ -346,12 +346,12 @@ function RecipientRow({
 }) {
   return (
     <tr>
-      <Td className="font-mono text-xs">{recipient.email}</Td>
-      <Td>
+      <Td className="whitespace-nowrap font-mono text-xs">{recipient.email}</Td>
+      <Td className="whitespace-nowrap">
         <RecipientStatusChip status={recipient.status} />
       </Td>
-      <Td className="text-muted">{reasonLabel(recipient.reason)}</Td>
-      <Td className="text-right tabular-nums">{recipient.attempts ?? 0}</Td>
+      <Td className="whitespace-nowrap text-muted">{reasonLabel(recipient.reason)}</Td>
+      <Td className="whitespace-nowrap text-right tabular-nums">{recipient.attempts ?? 0}</Td>
       <Td className="whitespace-nowrap text-right text-muted">
         {recipient.last_attempt_at ? (
           <RelativeTime iso={recipient.last_attempt_at} />
@@ -359,7 +359,7 @@ function RecipientRow({
           m.common_never()
         )}
       </Td>
-      <Td className="text-right">
+      <Td className="whitespace-nowrap text-right">
         {canResend && recipient.status === "failed" ? (
           <Button
             size="sm"

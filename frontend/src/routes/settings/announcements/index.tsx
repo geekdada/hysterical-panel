@@ -93,7 +93,7 @@ function AnnouncementRow({ announcement }: { announcement: ManagedAnnouncement }
   return (
     // The link's ::after overlay makes the whole row one click target.
     <tr className="relative cursor-pointer transition-colors duration-150 hover:bg-surface-secondary has-[a:focus-visible]:bg-surface-secondary">
-      <Td>
+      <Td className="min-w-56">
         <span className="flex min-w-0 items-center gap-2">
           <Link
             to="/settings/announcements/$id"

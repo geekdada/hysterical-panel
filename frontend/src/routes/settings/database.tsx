@@ -279,17 +279,17 @@ function TrafficTableSection({ loading, tables }: { loading: boolean; tables: Tr
                 key={table.table}
                 className="transition-colors duration-150 hover:bg-surface-secondary"
               >
-                <Td>
+                <Td className="whitespace-nowrap">
                   <span className="font-mono text-[13px] text-foreground">
                     {table.table ?? m.common_em_dash()}
                   </span>
                   <span className="ml-2 text-xs text-muted">{tableLabel(table.table)}</span>
                 </Td>
-                <Td className="text-right font-mono tabular-nums">
+                <Td className="whitespace-nowrap text-right font-mono tabular-nums">
                   {formatLocaleCount(table.points ?? 0)}
                 </Td>
                 <Td
-                  className={`text-right font-mono tabular-nums ${prunable > 0 ? "text-danger" : "text-muted"}`}
+                  className={`whitespace-nowrap text-right font-mono tabular-nums ${prunable > 0 ? "text-danger" : "text-muted"}`}
                 >
                   {formatLocaleCount(prunable)}
                 </Td>
@@ -328,13 +328,19 @@ function StorageTable({
               key={file.name}
               className="transition-colors duration-150 hover:bg-surface-secondary"
             >
-              <Td className="font-mono text-foreground">{file.name ?? m.common_em_dash()}</Td>
-              <Td className="text-right font-mono tabular-nums">{formatBytes(file.bytes ?? 0)}</Td>
+              <Td className="whitespace-nowrap font-mono text-foreground">
+                {file.name ?? m.common_em_dash()}
+              </Td>
+              <Td className="whitespace-nowrap text-right font-mono tabular-nums">
+                {formatBytes(file.bytes ?? 0)}
+              </Td>
             </tr>
           ))}
           <tr className="border-t border-border bg-surface-secondary">
-            <Td className="font-medium text-foreground">{m.common_total()}</Td>
-            <Td className="text-right font-mono tabular-nums">{formatBytes(totalBytes)}</Td>
+            <Td className="whitespace-nowrap font-medium text-foreground">{m.common_total()}</Td>
+            <Td className="whitespace-nowrap text-right font-mono tabular-nums">
+              {formatBytes(totalBytes)}
+            </Td>
           </tr>
         </tbody>
       </table>

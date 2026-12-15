@@ -83,7 +83,7 @@ export function SendoutStatusChip({ status }: { status: string | undefined }) {
           ? m.email_status_cancelled()
           : m.common_unknown();
   return (
-    <Chip size="sm" variant="soft" color={tone}>
+    <Chip size="sm" variant="soft" color={tone} className="whitespace-nowrap">
       {label}
     </Chip>
   );
@@ -99,7 +99,7 @@ export function RecipientStatusChip({ status }: { status: string | undefined }) 
           ? "accent"
           : "default";
   return (
-    <Chip size="sm" variant="soft" color={tone}>
+    <Chip size="sm" variant="soft" color={tone} className="whitespace-nowrap">
       {recipientStatusLabel(status ?? "")}
     </Chip>
   );

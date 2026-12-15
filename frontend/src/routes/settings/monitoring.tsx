@@ -384,7 +384,7 @@ function AlertTable({ alerts, timeZone }: { alerts: AlertItem[]; timeZone: strin
                   m.common_em_dash()
                 )}
               </Td>
-              <Td className="text-xs tabular-nums">
+              <Td className="whitespace-nowrap text-xs tabular-nums">
                 {formatDuration(alert.duration_seconds ?? 0)}
               </Td>
               <Td className="whitespace-nowrap text-xs tabular-nums">

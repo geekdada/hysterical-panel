@@ -775,17 +775,17 @@ function PasskeysTable({
               key={passkey.id}
               className="transition-colors duration-150 hover:bg-surface-secondary"
             >
-              <Td>
+              <Td className="whitespace-nowrap">
                 <span className="font-medium">
                   {passkey.name || m.user_passkeys_default_name()}
                 </span>
               </Td>
-              <Td>
+              <Td className="whitespace-nowrap">
                 <span className="font-mono text-xs text-muted">
                   {passkey.transports?.length ? passkey.transports.join(", ") : m.common_em_dash()}
                 </span>
               </Td>
-              <Td>
+              <Td className="whitespace-nowrap">
                 <span className="text-xs text-muted">
                   {passkey.backup_state
                     ? m.user_passkeys_backup_synced()
@@ -801,7 +801,7 @@ function PasskeysTable({
                   m.common_never()
                 )}
               </Td>
-              <Td className="text-right">
+              <Td className="whitespace-nowrap text-right">
                 <Button
                   size="sm"
                   variant="secondary"
