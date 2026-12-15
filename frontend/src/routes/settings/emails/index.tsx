@@ -121,7 +121,7 @@ function SendoutRow({ sendout }: { sendout: EmailSendout }) {
     // The link's ::after overlay stretches over the positioned row, so the whole
     // row is one click target while the subject stays the accessible link name.
     <tr className="relative cursor-pointer transition-colors duration-150 hover:bg-surface-secondary has-[a:focus-visible]:bg-surface-secondary">
-      <Td>
+      <Td className="min-w-56">
         <Link
           to="/settings/emails/$sendoutId"
           params={{ sendoutId: sendout.id ?? "" }}
@@ -133,11 +133,11 @@ function SendoutRow({ sendout }: { sendout: EmailSendout }) {
           {languageLabel(sendout.language ?? "")} · {sendoutOrigin(sendout)}
         </span>
       </Td>
-      <Td>
+      <Td className="whitespace-nowrap">
         <SendoutStatusChip status={sendout.status} />
       </Td>
-      <Td className="text-muted">{audienceLabel(sendout.audience ?? "")}</Td>
-      <Td className="tabular-nums">
+      <Td className="whitespace-nowrap text-muted">{audienceLabel(sendout.audience ?? "")}</Td>
+      <Td className="whitespace-nowrap tabular-nums">
         {m.email_sendouts_progress({
           sent: String(counts?.sent ?? 0),
           total: String(counts?.total ?? 0),
@@ -201,25 +201,35 @@ function RateSection() {
   );
 }
 
+function parseRateInput(raw: string): number {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return Number.NaN;
+  const value = Number(trimmed);
+  return value >= 1 && value <= 600 ? value : Number.NaN;
+}
+
 function RateForm({ saved }: { saved: number }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<number | null>(null);
+  const [typed, setTyped] = useState<number | null>(null);
   const mutation = useMutation({
     mutationFn: (rate: number) => updateSettings({ email_sendout_rate_per_minute: rate }),
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.settings(), data);
       void queryClient.invalidateQueries({ queryKey: queryKeys.emailSendoutContext() });
       setDraft(null);
+      setTyped(null);
     },
   });
 
-  const dirty = draft !== null && draft !== saved;
+  const activeRate = typed ?? draft;
+  const dirty = activeRate !== null && Number.isFinite(activeRate) && activeRate !== saved;
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (dirty && !mutation.isPending) mutation.mutate(draft);
+        if (dirty && !mutation.isPending) mutation.mutate(activeRate);
       }}
     >
       <div className="p-4">
@@ -227,12 +237,15 @@ function RateForm({ saved }: { saved: number }) {
           minValue={1}
           maxValue={600}
           value={draft ?? saved}
-          onChange={(next) => setDraft(Number.isFinite(next) ? next : null)}
+          onChange={(next) => {
+            setDraft(Number.isFinite(next) ? next : null);
+            setTyped(null);
+          }}
         >
           <Label>{m.email_sendouts_rate_label()}</Label>
           <NumberField.Group className="w-40">
             <NumberField.DecrementButton />
-            <NumberField.Input />
+            <NumberField.Input onChange={(event) => setTyped(parseRateInput(event.target.value))} />
             <NumberField.IncrementButton />
           </NumberField.Group>
           <Description>{m.email_sendouts_rate_hint()}</Description>
@@ -243,7 +256,7 @@ function RateForm({ saved }: { saved: number }) {
         className="mx-4 mb-4"
       />
       <div className="flex items-center justify-end gap-3 border-t border-separator px-4 py-3">
-        {mutation.isSuccess && draft === null ? (
+        {mutation.isSuccess && activeRate === null ? (
           <span className="text-xs text-muted" role="status">
             {m.email_sendouts_rate_saved()}
           </span>

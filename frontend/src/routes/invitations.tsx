@@ -209,22 +209,22 @@ function InvitationRow({ inv, onDelete }: { inv: Invitation; onDelete: () => voi
 
   return (
     <tr className="hover:bg-surface-secondary">
-      <Td>
+      <Td className="whitespace-nowrap">
         <div className="group/key flex items-center gap-1.5">
           <span className="font-mono text-[12px]">{inv.code}</span>
           <CopyButton value={inv.code ?? ""} label={m.invitations_copy_invite_code()} />
         </div>
       </Td>
-      <Td className="text-muted">{inv.email || m.common_em_dash()}</Td>
-      <Td className="tabular-nums">{uses}</Td>
-      <Td className="text-muted">
+      <Td className="whitespace-nowrap text-muted">{inv.email || m.common_em_dash()}</Td>
+      <Td className="whitespace-nowrap tabular-nums">{uses}</Td>
+      <Td className="whitespace-nowrap text-muted">
         {inv.expires_at ? (
           <RelativeTime iso={inv.expires_at} intervalMs={30_000} />
         ) : (
           m.common_never()
         )}
       </Td>
-      <Td>
+      <Td className="whitespace-nowrap">
         <div className="flex items-center justify-end gap-1">
           <Button
             isIconOnly
