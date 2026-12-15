@@ -2,16 +2,7 @@ import { useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  Button,
-  Description,
-  FieldError,
-  Input,
-  Label,
-  Modal,
-  NumberField,
-  TextField,
-} from "@heroui/react";
+import { Button, Description, FieldError, Input, Label, Modal, TextField } from "@heroui/react";
 import { Pencil, Plus, TrashBin } from "@gravity-ui/icons";
 import { requireAdmin } from "~/api/guards";
 import {
@@ -33,29 +24,25 @@ import {
   TableSkeleton,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
+import { formatAllowanceGib, isPartialPositiveDecimal, parseAllowanceBytes } from "~/lib/allowance";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
 import { formatBytes } from "~/lib/format";
 import * as m from "~/paraglide/messages.js";
 
-const GIB = 1024 ** 3;
-
-function allowanceBytes(gib: number): number | null {
-  if (!Number.isFinite(gib) || gib <= 0) return null;
-  const bytes = gib * GIB;
-  if (!Number.isSafeInteger(bytes)) return null;
-  return bytes;
-}
-
-function allowanceUnchanged(editing: SubscriptionType | null, gib: number) {
-  return editing != null && Number.isFinite(gib) && gib === editing.allowance_bytes / GIB;
+function allowanceUnchanged(editing: SubscriptionType | null, raw: string, initialGib: string) {
+  if (!editing) return false;
+  if (raw.trim() === initialGib) return true;
+  return parseAllowanceBytes(raw) === editing.allowance_bytes;
 }
 
 function nameError(name: string) {
   return name.trim() ? undefined : m.subscriptions_name_required();
 }
 
-function gibError(gib: number, editing: SubscriptionType | null) {
-  if (allowanceUnchanged(editing, gib) || allowanceBytes(gib) != null) return undefined;
+function gibError(raw: string, editing: SubscriptionType | null, initialGib: string) {
+  if (allowanceUnchanged(editing, raw, initialGib) || parseAllowanceBytes(raw) != null) {
+    return undefined;
+  }
   return m.subscriptions_allowance_invalid();
 }
 
@@ -241,15 +228,16 @@ function SubscriptionTypeForm({
   onOpenChange: (open: boolean) => void;
   onSave: (input: SubscriptionTypeSave) => Promise<unknown>;
 }) {
+  const initialGib = editing ? formatAllowanceGib(editing.allowance_bytes) : "";
   const form = useForm({
     defaultValues: {
       name: editing?.name ?? "",
-      gib: editing ? editing.allowance_bytes / GIB : Number.NaN,
+      gib: initialGib,
       resetDays: String(editing?.reset_days ?? 30),
     },
     onSubmit: async ({ value }) => {
-      const unchanged = allowanceUnchanged(editing, value.gib);
-      const bytes = unchanged && editing ? editing.allowance_bytes : allowanceBytes(value.gib);
+      const unchanged = allowanceUnchanged(editing, value.gib, initialGib);
+      const bytes = unchanged && editing ? editing.allowance_bytes : parseAllowanceBytes(value.gib);
       if (!value.name.trim() || bytes == null) return;
       await onSave({
         name: value.name.trim(),
@@ -324,21 +312,21 @@ function SubscriptionTypeForm({
                 <form.Field
                   name="gib"
                   validators={{
-                    onChange: ({ value }) => gibError(value, editing),
-                    onSubmit: ({ value }) => gibError(value, editing),
+                    onChange: ({ value }) => gibError(value, editing, initialGib),
+                    onSubmit: ({ value }) => gibError(value, editing, initialGib),
                   }}
                 >
                   {(field) => {
                     const invalid =
-                      field.state.meta.isTouched && field.state.meta.errors.length > 0;
+                      (field.state.meta.isTouched ||
+                        !isPartialPositiveDecimal(field.state.value)) &&
+                      field.state.meta.errors.length > 0;
                     return (
-                      <NumberField
+                      <TextField
                         fullWidth
                         value={field.state.value}
                         onChange={field.handleChange}
                         onBlur={field.handleBlur}
-                        formatOptions={{ maximumFractionDigits: 6, useGrouping: false }}
-                        commitBehavior="validate"
                         isRequired
                         isInvalid={invalid}
                       >
@@ -346,12 +334,15 @@ function SubscriptionTypeForm({
                           {m.subscriptions_allowance()}
                           <span className="sr-only"> ({m.subscriptions_unit_gib()})</span>
                         </Label>
-                        <NumberField.Group
-                          className="relative"
-                          style={{ gridTemplateColumns: "minmax(0, 1fr)", height: "auto" }}
-                        >
-                          <NumberField.Input
+                        <div className="relative">
+                          <Input
+                            type="text"
+                            inputMode="decimal"
                             autoComplete="off"
+                            spellCheck={false}
+                            data-1p-ignore
+                            data-lpignore="true"
+                            className="tabular-nums"
                             style={{ paddingInlineEnd: "2.75rem" }}
                           />
                           <span
@@ -360,13 +351,13 @@ function SubscriptionTypeForm({
                           >
                             {m.subscriptions_unit_gib()}
                           </span>
-                        </NumberField.Group>
+                        </div>
                         {invalid ? (
                           <FieldError>{m.subscriptions_allowance_invalid()}</FieldError>
                         ) : editing?.assigned ? (
                           <Description>{m.subscriptions_allowance_edit_hint()}</Description>
                         ) : null}
-                      </NumberField>
+                      </TextField>
                     );
                   }}
                 </form.Field>

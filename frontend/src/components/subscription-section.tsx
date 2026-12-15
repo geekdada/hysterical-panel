@@ -1,6 +1,15 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Chip, Disclosure, FieldError, Label, Modal, NumberField } from "@heroui/react";
+import {
+  Button,
+  Chip,
+  Disclosure,
+  FieldError,
+  Input,
+  Label,
+  Modal,
+  TextField,
+} from "@heroui/react";
 import {
   grantSubscription,
   queryErrorMessage,
@@ -15,20 +24,12 @@ import {
 } from "~/api/queries";
 import { RescheduleModal } from "~/components/subscription-reschedule-modal";
 import { DestructiveConfirmModal, ErrorAlert, Section, SelectField } from "~/components/ui";
+import { isPartialPositiveDecimal, parseAllowanceBytes } from "~/lib/allowance";
 import { formatBytes, formatLocaleDateTime } from "~/lib/format";
 import { cn } from "~/lib/cn";
 import { previousGrantEnd } from "~/lib/subscription-reschedule";
 import { useActiveTimeZone } from "~/lib/use-timezone";
 import * as m from "~/paraglide/messages.js";
-
-const GIB = 1024 ** 3;
-
-function allowanceBytes(gib: number): number | null {
-  if (!Number.isFinite(gib) || gib <= 0) return null;
-  const bytes = gib * GIB;
-  if (!Number.isSafeInteger(bytes)) return null;
-  return bytes;
-}
 
 export function SubscriptionSection({
   userId,
@@ -49,9 +50,8 @@ export function SubscriptionSection({
   const [grantOpen, setGrantOpen] = useState(false);
   const [selected, setSelected] = useState("");
   const [toTopUp, setToTopUp] = useState<UserSubscription | null>(null);
-  const [gib, setGib] = useState(Number.NaN);
+  const [gib, setGib] = useState("");
   const [gibTouched, setGibTouched] = useState(false);
-  const [topUpFieldKey, setTopUpFieldKey] = useState(0);
   const [toTerminate, setToTerminate] = useState<UserSubscription | null>(null);
   // Kept after close so the modal can animate out with its content.
   const [toReschedule, setToReschedule] = useState<UserSubscription | null>(null);
@@ -106,9 +106,8 @@ export function SubscriptionSection({
 
   // No prefill: the window's allowance can differ from the Type's current one.
   function openTopUp(item: UserSubscription) {
-    setGib(Number.NaN);
+    setGib("");
     setGibTouched(false);
-    setTopUpFieldKey((key) => key + 1);
     topUp.reset();
     setToTopUp(item);
   }
@@ -216,7 +215,6 @@ export function SubscriptionSection({
       {grantModal}
       <TopUpModal
         isOpen={toTopUp !== null}
-        fieldKey={topUpFieldKey}
         gib={gib}
         gibTouched={gibTouched}
         pending={topUp.isPending}
@@ -442,7 +440,6 @@ function Meter({ label, children }: { label: string; children: ReactNode }) {
 
 function TopUpModal({
   isOpen,
-  fieldKey,
   gib,
   gibTouched,
   pending,
@@ -453,18 +450,17 @@ function TopUpModal({
   onConfirm,
 }: {
   isOpen: boolean;
-  fieldKey: number;
-  gib: number;
+  gib: string;
   gibTouched: boolean;
   pending: boolean;
   error: string;
-  onGibChange: (value: number) => void;
+  onGibChange: (value: string) => void;
   onTouch: () => void;
   onOpenChange: (open: boolean) => void;
   onConfirm: (bytes: number) => void;
 }) {
-  const bytes = allowanceBytes(gib);
-  const invalid = gibTouched && bytes == null;
+  const bytes = parseAllowanceBytes(gib);
+  const invalid = (gibTouched || !isPartialPositiveDecimal(gib)) && bytes == null;
   const focusAmount = typeof window !== "undefined" && !("ontouchstart" in window);
 
   return (
@@ -473,6 +469,7 @@ function TopUpModal({
         <Modal.Dialog>
           <Modal.CloseTrigger />
           <form
+            noValidate
             onSubmit={(event) => {
               event.preventDefault();
               onTouch();
@@ -485,14 +482,11 @@ function TopUpModal({
             </Modal.Header>
             <Modal.Body>
               <div className="flex flex-col gap-3">
-                <NumberField
-                  key={fieldKey}
+                <TextField
                   fullWidth
                   value={gib}
                   onChange={onGibChange}
                   onBlur={onTouch}
-                  formatOptions={{ maximumFractionDigits: 6, useGrouping: false }}
-                  commitBehavior="validate"
                   isRequired
                   isInvalid={invalid}
                   isDisabled={pending}
@@ -501,13 +495,16 @@ function TopUpModal({
                     {m.subscriptions_allowance()}
                     <span className="sr-only"> ({m.subscriptions_unit_gib()})</span>
                   </Label>
-                  <NumberField.Group
-                    className="relative"
-                    style={{ gridTemplateColumns: "minmax(0, 1fr)", height: "auto" }}
-                  >
-                    <NumberField.Input
+                  <div className="relative">
+                    <Input
+                      type="text"
+                      inputMode="decimal"
                       autoFocus={isOpen && focusAmount}
                       autoComplete="off"
+                      spellCheck={false}
+                      data-1p-ignore
+                      data-lpignore="true"
+                      className="tabular-nums"
                       style={{ paddingInlineEnd: "2.75rem" }}
                     />
                     <span
@@ -516,9 +513,9 @@ function TopUpModal({
                     >
                       {m.subscriptions_unit_gib()}
                     </span>
-                  </NumberField.Group>
+                  </div>
                   {invalid ? <FieldError>{m.subscriptions_allowance_invalid()}</FieldError> : null}
-                </NumberField>
+                </TextField>
                 {bytes != null ? (
                   <p className="text-xs leading-5 text-muted">
                     {m.subscription_topup_hint({ amount: formatBytes(bytes) })}
