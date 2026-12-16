@@ -418,3 +418,89 @@ func TestSettingsIgnoredIPsStatsAndSharedReadCaches(t *testing.T) {
 		t.Fatalf("currentAuthStrings after rotate = (%v, %v), want StatsSecret2", m, err)
 	}
 }
+
+func TestNodeAuthPostInvalidationDoesNotJoinStaleInFlightLoad(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	app, h := newCachedTestHandlers(t, func() time.Time { return now })
+
+	u := newUsersTestRecord(t, app, "race-auth@example.com", "RaceSecret")
+
+	loaded := make(chan struct{})
+	release := make(chan struct{})
+	firstDone := make(chan struct{})
+
+	go func() {
+		defer close(firstDone)
+		decision, err := h.resolveNodeClientAuth("hysteria-auth", "RaceSecret", func(raw string) (*core.Record, error) {
+			rec, err := authstrings.FindCurrentUserByAuthString(app, raw)
+			close(loaded)
+			<-release
+			return rec, err
+		})
+		if err != nil || !decision.Allowed {
+			t.Errorf("pre-disable in-flight auth got (%+v, %v), want Allowed=true", decision, err)
+		}
+	}()
+
+	<-loaded
+
+	// Disable the user while the pre-invalidation auth load is still in flight.
+	fresh, err := app.FindRecordById("users", u.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh.Set("status", "disabled")
+	if err := app.Save(fresh); err != nil {
+		t.Fatal(err)
+	}
+
+	// A new auth request arriving after the disable must not join the stale
+	// singleflight call and must be rejected immediately.
+	assertNodeAuthRejected(t, nodeAuth(t, h, false, "RaceSecret"), http.StatusForbidden)
+
+	close(release)
+	<-firstDone
+
+	// The completed stale load must also not overwrite the fresh 403 decision.
+	assertNodeAuthRejected(t, nodeAuth(t, h, false, "RaceSecret"), http.StatusForbidden)
+}
+
+func TestCurrentAuthStringsBatchGuardAgainstConcurrentRotation(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	app, h := newCachedTestHandlers(t, func() time.Time { return now })
+
+	u := newUsersTestRecord(t, app, "race-batch@example.com", "OldBatchSecret")
+
+	// Simulate a batch read fetching the old credential right before a
+	// concurrent rotation commits and triggers the invalidation hook.
+	got, err := h.currentAuthStringsWithFetch([]string{u.Id}, func(missing []string) (map[string]string, error) {
+		fetched, err := authstrings.CurrentByUserIDs(app, missing)
+		if err != nil {
+			return nil, err
+		}
+		if err := app.RunInTransaction(func(txApp core.App) error {
+			_, err := authstrings.Rotate(txApp, u.Id, "NewBatchSecret")
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		return fetched, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[u.Id] != "OldBatchSecret" {
+		t.Fatalf("in-flight batch return = %q, want OldBatchSecret", got[u.Id])
+	}
+
+	// The stale batch load must NOT poison currentAuth with the retired secret.
+	if cached, ok := h.cache.currentAuth.Get(u.Id); ok {
+		t.Fatalf("currentAuth cache poisoned with %q after concurrent rotation", cached)
+	}
+
+	// Subsequent user detail / management API lookups must see the rotated secret.
+	current, err := h.currentAuthString(u.Id)
+	if err != nil || current != "NewBatchSecret" {
+		t.Fatalf("currentAuthString after rotation = (%q, %v), want (NewBatchSecret, nil)", current, err)
+	}
+}

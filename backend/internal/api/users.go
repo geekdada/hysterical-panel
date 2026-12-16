@@ -38,11 +38,21 @@ func (h *Handlers) currentAuthString(userID string) (string, error) {
 }
 
 func (h *Handlers) currentAuthStrings(userIDs []string) (map[string]string, error) {
+	return h.currentAuthStringsWithFetch(userIDs, func(missing []string) (map[string]string, error) {
+		return authstrings.CurrentByUserIDs(h.app, missing)
+	})
+}
+
+func (h *Handlers) currentAuthStringsWithFetch(
+	userIDs []string,
+	fetch func(missing []string) (map[string]string, error),
+) (map[string]string, error) {
 	out := make(map[string]string, len(userIDs))
 	if len(userIDs) == 0 {
 		return out, nil
 	}
 	var missing []string
+	var startGen uint64
 	if h.cache == nil {
 		missing = userIDs
 	} else {
@@ -53,18 +63,21 @@ func (h *Handlers) currentAuthStrings(userIDs []string) (map[string]string, erro
 				missing = append(missing, id)
 			}
 		}
+		if len(missing) > 0 {
+			startGen = h.cache.currentAuth.Generation()
+		}
 	}
 	if len(missing) == 0 {
 		return out, nil
 	}
-	fetched, err := authstrings.CurrentByUserIDs(h.app, missing)
+	fetched, err := fetch(missing)
 	if err != nil {
 		return nil, err
 	}
 	for id, val := range fetched {
 		out[id] = val
 		if h.cache != nil {
-			h.cache.currentAuth.Set(id, val, cacheCurrentAuthTTL)
+			h.cache.currentAuth.SetIfGeneration(id, val, cacheCurrentAuthTTL, startGen)
 		}
 	}
 	return out, nil
