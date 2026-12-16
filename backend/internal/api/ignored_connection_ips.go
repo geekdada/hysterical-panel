@@ -2,6 +2,7 @@ package api
 
 import (
 	"strings"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -16,17 +17,31 @@ func publicIgnoredConnectionIP(rec *core.Record) IgnoredConnectionIP {
 }
 
 func (h *Handlers) loadIgnoredConnectionIPSet() map[string]struct{} {
-	recs, err := h.app.FindRecordsByFilter("ignored_connection_ips", "", "", 0, 0)
-	if err != nil || len(recs) == 0 {
-		return map[string]struct{}{}
-	}
-	out := make(map[string]struct{}, len(recs))
-	for _, rec := range recs {
-		ip, ok := normalizeStoredConnectionIP(rec.GetString("ip"))
-		if !ok {
-			continue
+	load := func() (map[string]struct{}, time.Duration, error) {
+		recs, err := h.app.FindRecordsByFilter("ignored_connection_ips", "", "", 0, 0)
+		if err != nil {
+			return nil, 0, err
 		}
-		out[ip] = struct{}{}
+		out := make(map[string]struct{}, len(recs))
+		for _, rec := range recs {
+			ip, ok := normalizeStoredConnectionIP(rec.GetString("ip"))
+			if !ok {
+				continue
+			}
+			out[ip] = struct{}{}
+		}
+		return out, cacheIgnoredIPsTTL, nil
+	}
+	if h.cache == nil {
+		out, _, err := load()
+		if err != nil || out == nil {
+			return map[string]struct{}{}
+		}
+		return out
+	}
+	out, err := h.cache.ignoredIPs.GetOrLoad("all", "all", load)
+	if err != nil || out == nil {
+		return map[string]struct{}{}
 	}
 	return out
 }
@@ -36,12 +51,8 @@ func (h *Handlers) isConnectionIPIgnored(ip string) bool {
 	if !ok {
 		return false
 	}
-	rec, err := h.app.FindFirstRecordByFilter(
-		"ignored_connection_ips",
-		"ip = {:ip}",
-		map[string]any{"ip": normalized},
-	)
-	return err == nil && rec != nil
+	_, ignored := h.loadIgnoredConnectionIPSet()[normalized]
+	return ignored
 }
 
 func (h *Handlers) purgeIPFromAllUsersRecentConnections(ip string) error {

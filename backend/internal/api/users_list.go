@@ -207,14 +207,18 @@ func (h *Handlers) listUsers(e *core.RequestEvent) error {
 
 	items := make([]UserListItem, 0, len(users))
 	ignored := h.loadIgnoredConnectionIPSet()
-	resolver, err := authstrings.LoadResolver(h.app)
+	userIDs := make([]string, 0, len(users))
+	for _, u := range users {
+		userIDs = append(userIDs, u.Id)
+	}
+	authStrings, err := h.currentAuthStrings(userIDs)
 	if err != nil {
 		return apis.NewBadRequestError("failed to load auth strings", err)
 	}
 	for _, u := range users {
-		authString, err := resolver.CurrentForUser(u.Id)
-		if err != nil {
-			return apis.NewBadRequestError("failed to load auth string", err)
+		authString, ok := authStrings[u.Id]
+		if !ok || authString == "" {
+			return apis.NewBadRequestError("failed to load auth string", nil)
 		}
 		items = append(items, userListItem(u, userProfile(u, authString, h.ipLookup, ignored), subscriptionsByUser[u.Id]))
 	}
@@ -307,13 +311,26 @@ func currentSubscriptionsByUser(app core.App, users []*core.Record, now time.Tim
 }
 
 func (h *Handlers) getUserStats(e *core.RequestEvent) error {
-	total, err := h.app.CountRecords("users")
+	load := func() (UserStatsResponse, time.Duration, error) {
+		total, err := h.app.CountRecords("users")
+		if err != nil {
+			return UserStatsResponse{}, 0, err
+		}
+		active, err := h.app.CountRecords("users", dbx.HashExp{"status": "active"})
+		if err != nil {
+			return UserStatsResponse{}, 0, err
+		}
+		return UserStatsResponse{Total: total, Active: active}, cacheUserStatsTTL, nil
+	}
+	var stats UserStatsResponse
+	var err error
+	if h.cache == nil {
+		stats, _, err = load()
+	} else {
+		stats, err = h.cache.userStats.GetOrLoad("stats", "stats", load)
+	}
 	if err != nil {
 		return apis.NewBadRequestError("failed to count users", err)
 	}
-	active, err := h.app.CountRecords("users", dbx.HashExp{"status": "active"})
-	if err != nil {
-		return apis.NewBadRequestError("failed to count active users", err)
-	}
-	return ok(e, UserStatsResponse{Total: total, Active: active})
+	return ok(e, stats)
 }

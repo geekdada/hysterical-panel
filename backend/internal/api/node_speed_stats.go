@@ -44,6 +44,40 @@ func loadSingleNodeSpeedStats(app core.App, nodeID string, now time.Time) (nodeS
 	return byNode[nodeID], nil
 }
 
+func (h *Handlers) cachedAllNodeSpeedStats() (map[string]nodeSpeedStats, error) {
+	if h.cache == nil {
+		return loadAllNodeSpeedStats(h.app, h.cacheNow())
+	}
+	return h.cache.nodeSpeed.GetOrLoad("all", "all", func() (map[string]nodeSpeedStats, time.Duration, error) {
+		stats, err := loadAllNodeSpeedStats(h.app, h.cacheNow())
+		if err != nil {
+			return nil, 0, err
+		}
+		return stats, cacheNodeSpeedStatsTTL, nil
+	})
+}
+
+func (h *Handlers) cachedSingleNodeSpeedStats(nodeID string) (nodeSpeedStats, error) {
+	if h.cache == nil {
+		return loadSingleNodeSpeedStats(h.app, nodeID, h.cacheNow())
+	}
+	if all, ok := h.cache.nodeSpeed.Get("all"); ok {
+		return all[nodeID], nil
+	}
+	key := "node:" + nodeID
+	byNode, err := h.cache.nodeSpeed.GetOrLoad(key, key, func() (map[string]nodeSpeedStats, time.Duration, error) {
+		stats, err := queryNodeSpeedStats(h.app, nodeID, h.cacheNow())
+		if err != nil {
+			return nil, 0, err
+		}
+		return stats, cacheNodeSpeedStatsTTL, nil
+	})
+	if err != nil {
+		return nodeSpeedStats{}, err
+	}
+	return byNode[nodeID], nil
+}
+
 func queryNodeSpeedStats(app core.App, nodeID string, now time.Time) (map[string]nodeSpeedStats, error) {
 	utcNow := now.UTC()
 	params := dbx.Params{

@@ -49,7 +49,50 @@ func findTrafficRows(app core.App, scope string, params map[string]any, r traffi
 	if err != nil {
 		return nil, err
 	}
+	return findTrafficRowsWithBoundary(app, scope, params, r, hourlyFrom, hasHourly)
+}
 
+func (h *Handlers) findTrafficRows(scope string, params map[string]any, r trafficRange) ([]*core.Record, error) {
+	boundary, err := h.cachedHourlyCompleteFrom()
+	if err != nil {
+		return nil, err
+	}
+	return findTrafficRowsWithBoundary(h.app, scope, params, r, boundary.Day, boundary.HasHourly)
+}
+
+func (h *Handlers) cachedHourlyCompleteFrom() (hourlyBoundary, error) {
+	load := func() (hourlyBoundary, time.Duration, error) {
+		day, hasHourly, err := hourlyCompleteFrom(h.app)
+		if err != nil {
+			return hourlyBoundary{}, 0, err
+		}
+		return hourlyBoundary{Day: day, HasHourly: hasHourly}, cacheHourlyBoundaryTTL, nil
+	}
+	if h.cache == nil {
+		b, _, err := load()
+		return b, err
+	}
+	return h.cache.hourlyBoundary.GetOrLoad("hourly", "hourly", load)
+}
+
+func (h *Handlers) cachedTraffic(key string, load func() (any, error)) (any, error) {
+	if h.cache == nil {
+		return load()
+	}
+	return h.cache.traffic.GetOrLoad(key, key, func() (any, time.Duration, error) {
+		v, err := load()
+		if err != nil {
+			return nil, 0, err
+		}
+		return v, cacheTrafficTTL, nil
+	})
+}
+
+func trafficCacheKey(parts ...string) string {
+	return strings.Join(parts, "\x00")
+}
+
+func findTrafficRowsWithBoundary(app core.App, scope string, params map[string]any, r trafficRange, hourlyFrom time.Time, hasHourly bool) ([]*core.Record, error) {
 	daily, err := findDailyTrafficRows(app, scope, params, r, hourlyFrom, hasHourly)
 	if err != nil || !hasHourly {
 		return daily, err

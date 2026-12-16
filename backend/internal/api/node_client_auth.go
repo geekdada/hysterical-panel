@@ -3,10 +3,12 @@ package api
 import (
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"hysterical-panel/internal/subscriptions"
+	"hysterical-panel/internal/token"
 )
 
 // HTTP auth callbacks for node clients. Hysteria 2 and anytls share the same
@@ -49,26 +51,15 @@ func (h *Handlers) handleNodeClientAuth(
 		return rejectNodeClient(e, http.StatusBadRequest, logPrefix, in.Addr, "auth required")
 	}
 
-	user, err := lookup(in.Auth)
-	if err != nil || user == nil {
-		return rejectNodeClient(e, http.StatusUnauthorized, logPrefix, in.Addr, "unknown auth")
-	}
-	if user.GetString("status") != "active" {
-		return rejectNodeClient(e, http.StatusForbidden, logPrefix, in.Addr, "account disabled")
-	}
-	if !user.GetBool("verified") {
-		return rejectNodeClient(e, http.StatusForbidden, logPrefix, in.Addr, "email not verified")
-	}
-	allowed, err := subscriptions.Allowed(h.app, user, time.Now().UTC())
+	decision, err := h.resolveNodeClientAuth(logPrefix, in.Auth, lookup)
 	if err != nil {
-		log.Printf("[%s] subscription check failed for user %s: %v", logPrefix, user.Id, err)
 		return rejectNodeClient(e, http.StatusInternalServerError, logPrefix, in.Addr, "subscription check failed")
 	}
-	if !allowed {
-		return rejectNodeClient(e, http.StatusForbidden, logPrefix, in.Addr, "no available subscription")
+	if !decision.Allowed {
+		return rejectNodeClient(e, decision.Status, logPrefix, in.Addr, decision.Reason)
 	}
 
-	userID := user.Id
+	userID := decision.UserID
 	clientIP, hasClientIP := clientIPFromHysteriaAddr(in.Addr)
 	go func() {
 		rec, err := h.app.FindRecordById("users", userID)
@@ -91,8 +82,87 @@ func (h *Handlers) handleNodeClientAuth(
 
 	return ok(e, map[string]any{
 		"ok": true,
-		"id": user.Id,
+		"id": userID,
 	})
+}
+
+func (h *Handlers) resolveNodeClientAuth(
+	logPrefix string,
+	rawAuth string,
+	lookup func(string) (*core.Record, error),
+) (nodeAuthDecision, error) {
+	// Hash the credential before using it as a cache key so raw secrets are not
+	// retained as map keys in memory.
+	keyInput := rawAuth
+	if logPrefix == "anytls-auth" {
+		keyInput = strings.ToLower(rawAuth)
+	}
+	key := logPrefix + ":" + token.Sha256Hex(keyInput)
+	load := func() (nodeAuthDecision, time.Duration, error) {
+		return h.evaluateNodeClientAuth(logPrefix, key, rawAuth, lookup)
+	}
+	if h.cache == nil {
+		decision, _, err := load()
+		return decision, err
+	}
+	return h.cache.nodeAuth.GetOrLoad(key, key, load)
+}
+
+func (h *Handlers) evaluateNodeClientAuth(
+	logPrefix string,
+	cacheKey string,
+	rawAuth string,
+	lookup func(string) (*core.Record, error),
+) (nodeAuthDecision, time.Duration, error) {
+	user, err := lookup(rawAuth)
+	if err != nil || user == nil {
+		return nodeAuthDecision{
+			Status: http.StatusUnauthorized,
+			Reason: "unknown auth",
+		}, cacheNodeAuthDeniedTTL, nil
+	}
+	h.cache.registerNodeAuthKey(user.Id, cacheKey)
+
+	if user.GetString("status") != "active" {
+		return nodeAuthDecision{
+			UserID: user.Id,
+			Status: http.StatusForbidden,
+			Reason: "account disabled",
+		}, cacheNodeAuthDeniedTTL, nil
+	}
+	if !user.GetBool("verified") {
+		return nodeAuthDecision{
+			UserID: user.Id,
+			Status: http.StatusForbidden,
+			Reason: "email not verified",
+		}, cacheNodeAuthDeniedTTL, nil
+	}
+
+	ttl := cacheNodeAuthAllowedTTL
+	if user.GetBool("subscription_required") {
+		now := h.cacheNow()
+		state, err := subscriptions.Current(h.app, user.Id, now)
+		if err != nil {
+			log.Printf("[%s] subscription check failed for user %s: %v", logPrefix, user.Id, err)
+			return nodeAuthDecision{}, 0, err
+		}
+		if state == nil || state.Remaining <= 0 {
+			return nodeAuthDecision{
+				UserID: user.Id,
+				Status: http.StatusForbidden,
+				Reason: "no available subscription",
+			}, cacheNodeAuthDeniedTTL, nil
+		}
+		if untilEnd := state.Grant.GetDateTime("ends_at").Time().Sub(now); untilEnd < ttl {
+			ttl = untilEnd
+		}
+	}
+
+	return nodeAuthDecision{
+		Allowed: true,
+		UserID:  user.Id,
+		Status:  http.StatusOK,
+	}, ttl, nil
 }
 
 // rejectNodeClient logs the reason and answers with the {"ok":false} body that

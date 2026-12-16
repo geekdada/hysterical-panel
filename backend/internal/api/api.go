@@ -37,6 +37,14 @@ type Handlers struct {
 	monitoring    monitorLifecycle
 	sendoutQueue  sendoutNotifier
 	publicConfig  PanelConfigResponse
+	cache         *panelCache
+}
+
+func (h *Handlers) cacheNow() time.Time {
+	if h.cache != nil && h.cache.now != nil {
+		return h.cache.now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 // Register wires every /api/panel/* route onto the serve event router.
@@ -53,8 +61,10 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 		monitoring:    monitoring,
 		sendoutQueue:  sendoutQueue,
 		publicConfig:  public,
+		cache:         newPanelCache(),
 	}
 
+	h.bindCacheInvalidation()
 	h.bindAuthGate()
 	h.bindOIDCGrantRevocation()
 	h.bindOAuth2LoginOnly()

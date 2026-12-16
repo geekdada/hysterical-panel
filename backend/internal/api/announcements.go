@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -94,15 +95,31 @@ func announcementBody(html string, content map[string]any) (announcements.Body, 
 }
 
 func (h *Handlers) listPinnedAnnouncements(e *core.RequestEvent) error {
-	recs, err := announcements.ListPinned(h.app)
+	load := func() (PinnedAnnouncementsResponse, time.Duration, error) {
+		recs, err := announcements.ListPinned(h.app)
+		if err != nil {
+			return PinnedAnnouncementsResponse{}, 0, err
+		}
+		published, err := announcements.HasPublished(h.app)
+		if err != nil {
+			return PinnedAnnouncementsResponse{}, 0, err
+		}
+		return PinnedAnnouncementsResponse{
+			Items:        announcementSummaries(recs),
+			HasPublished: published,
+		}, cachePinnedAnnouncementsTTL, nil
+	}
+	var resp PinnedAnnouncementsResponse
+	var err error
+	if h.cache == nil {
+		resp, _, err = load()
+	} else {
+		resp, err = h.cache.pinnedAnnouncements.GetOrLoad("pinned", "pinned", load)
+	}
 	if err != nil {
 		return err
 	}
-	published, err := announcements.HasPublished(h.app)
-	if err != nil {
-		return err
-	}
-	return ok(e, PinnedAnnouncementsResponse{Items: announcementSummaries(recs), HasPublished: published})
+	return ok(e, resp)
 }
 
 func (h *Handlers) listAnnouncements(e *core.RequestEvent) error {
