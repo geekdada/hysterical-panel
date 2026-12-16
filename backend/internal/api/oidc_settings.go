@@ -48,17 +48,23 @@ func (h *Handlers) oidcStatus(s settings) (issuer, reason string) {
 // A switch set outside the panel has no pinned issuer yet, so the first
 // served request pins the current one.
 func (h *Handlers) oidcServingIssuer() (string, bool) {
-	rec, err := h.settingsRecord()
-	if err != nil || !rec.GetBool("oidc_enabled") {
+	s := h.loadSettings()
+	if !s.OIDCEnabled {
 		return "", false
 	}
-	issuer, reason := h.oidcStatus(settingsFromRecord(rec))
+	issuer, reason := h.oidcStatus(s)
 	if reason != "" {
 		return "", false
 	}
-	if rec.GetString("oidc_issuer") == "" {
-		if err := h.pinOIDCIssuer(rec, issuer); err != nil {
-			log.Printf("[oidc] pin issuer: %v", err)
+	if s.OIDCIssuer == "" {
+		rec, err := h.settingsRecord()
+		if err != nil || !rec.GetBool("oidc_enabled") {
+			return "", false
+		}
+		if rec.GetString("oidc_issuer") == "" {
+			if err := h.pinOIDCIssuer(rec, issuer); err != nil {
+				log.Printf("[oidc] pin issuer: %v", err)
+			}
 		}
 	}
 	return issuer, true
@@ -73,6 +79,9 @@ func (h *Handlers) pinOIDCIssuer(rec *core.Record, issuer string) error {
 		dbx.Params{"oidc_issuer": issuer},
 		dbx.NewExp("id = {:id} AND oidc_enabled = 1 AND oidc_issuer = ''", dbx.Params{"id": rec.Id}),
 	).Execute()
+	if err == nil {
+		h.cache.invalidateSettings()
+	}
 	return err
 }
 

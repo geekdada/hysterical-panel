@@ -65,13 +65,26 @@ func (h *Handlers) oidcDiscovery(e *core.RequestEvent) error {
 // oidcJWKS creates the signing key first, so a switch set outside the panel
 // never publishes an empty key set.
 func (h *Handlers) oidcJWKS(e *core.RequestEvent) error {
-	now := time.Now()
-	if _, err := oidc.ActiveSigningKey(h.app, h.box, now); err != nil {
-		return apis.NewInternalServerError("failed to prepare the oidc signing key", err)
+	load := func() (oidc.JWKS, time.Duration, error) {
+		now := h.cacheNow()
+		if _, err := oidc.ActiveSigningKey(h.app, h.box, now); err != nil {
+			return oidc.JWKS{}, 0, apis.NewInternalServerError("failed to prepare the oidc signing key", err)
+		}
+		jwks, err := oidc.PublicJWKS(h.app, now)
+		if err != nil {
+			return oidc.JWKS{}, 0, apis.NewInternalServerError("failed to load the oidc signing keys", err)
+		}
+		return jwks, cacheOIDCJWKSTTL, nil
 	}
-	jwks, err := oidc.PublicJWKS(h.app, now)
+	var jwks oidc.JWKS
+	var err error
+	if h.cache == nil {
+		jwks, _, err = load()
+	} else {
+		jwks, err = h.cache.oidcJWKS.GetOrLoad("jwks", "jwks", load)
+	}
 	if err != nil {
-		return apis.NewInternalServerError("failed to load the oidc signing keys", err)
+		return err
 	}
 	e.Response.Header().Set("Cache-Control", "public, max-age=300")
 	return e.JSON(http.StatusOK, jwks)

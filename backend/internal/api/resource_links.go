@@ -111,13 +111,26 @@ func resourceLinkFaviconHash(icon []byte) string {
 }
 
 func (h *Handlers) listResourceLinks(e *core.RequestEvent) error {
-	recs, err := h.app.FindRecordsByFilter("resource_links", "", "sort_order,created", 0, 0)
+	load := func() ([]ResourceLink, time.Duration, error) {
+		recs, err := h.app.FindRecordsByFilter("resource_links", "", "sort_order,created", 0, 0)
+		if err != nil {
+			return nil, 0, err
+		}
+		out := make([]ResourceLink, 0, len(recs))
+		for _, rec := range recs {
+			out = append(out, publicResourceLink(rec))
+		}
+		return out, cacheResourceLinksTTL, nil
+	}
+	var out []ResourceLink
+	var err error
+	if h.cache == nil {
+		out, _, err = load()
+	} else {
+		out, err = h.cache.resourceLinks.GetOrLoad("public", "public", load)
+	}
 	if err != nil {
 		return apis.NewBadRequestError("failed to list resource links", err)
-	}
-	out := make([]ResourceLink, 0, len(recs))
-	for _, rec := range recs {
-		out = append(out, publicResourceLink(rec))
 	}
 	return ok(e, out)
 }

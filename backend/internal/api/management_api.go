@@ -103,7 +103,7 @@ func (h *Handlers) mgmtGetUser(e *core.RequestEvent) error {
 	if err != nil || user == nil {
 		return apis.NewNotFoundError("user not found", nil)
 	}
-	currentAuthString, err := authstrings.CurrentValue(h.app, user.Id)
+	currentAuthString, err := h.currentAuthString(user.Id)
 	if err != nil {
 		return apis.NewNotFoundError("user not found", nil)
 	}

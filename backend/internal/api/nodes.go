@@ -53,7 +53,7 @@ func (h *Handlers) nodeRefByID(nodeID string) map[string]any {
 }
 
 func (h *Handlers) serializeNode(n *core.Record) (map[string]any, error) {
-	stats, err := loadSingleNodeSpeedStats(h.app, n.Id, time.Now().UTC())
+	stats, err := h.cachedSingleNodeSpeedStats(n.Id)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (h *Handlers) listNodes(e *core.RequestEvent) error {
 	if err != nil {
 		return apis.NewBadRequestError("failed to list nodes", err)
 	}
-	statsByNode, err := loadAllNodeSpeedStats(h.app, time.Now().UTC())
+	statsByNode, err := h.cachedAllNodeSpeedStats()
 	if err != nil {
 		return apis.NewBadRequestError("failed to read node speed stats", err)
 	}

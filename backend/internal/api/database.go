@@ -23,8 +23,21 @@ const (
 
 // GET /database/stats
 func (h *Handlers) databaseStats(e *core.RequestEvent) error {
-	cutoff := trafficRetentionCutoff(time.Now())
-	stats, err := databaseManagementStats(h.app, h.app.DataDir(), cutoff)
+	load := func() (DatabaseStatsResponse, time.Duration, error) {
+		cutoff := trafficRetentionCutoff(h.cacheNow())
+		stats, err := databaseManagementStats(h.app, h.app.DataDir(), cutoff)
+		if err != nil {
+			return DatabaseStatsResponse{}, 0, err
+		}
+		return stats, cacheDatabaseStatsTTL, nil
+	}
+	var stats DatabaseStatsResponse
+	var err error
+	if h.cache == nil {
+		stats, _, err = load()
+	} else {
+		stats, err = h.cache.databaseStats.GetOrLoad("stats", "stats", load)
+	}
 	if err != nil {
 		return apis.NewBadRequestError("failed to read database stats", err)
 	}
@@ -33,11 +46,14 @@ func (h *Handlers) databaseStats(e *core.RequestEvent) error {
 
 // POST /database/prune
 func (h *Handlers) pruneDatabaseTraffic(e *core.RequestEvent) error {
-	cutoff := trafficRetentionCutoff(time.Now())
+	cutoff := trafficRetentionCutoff(h.cacheNow())
 	count, err := deleteTrafficRowsBefore(h.app, trafficHourlyTable, cutoff)
 	if err != nil {
 		return apis.NewBadRequestError("failed to prune traffic data", err)
 	}
+	h.cache.invalidateTraffic()
+	h.cache.invalidateHourlyBoundary()
+	h.cache.invalidateDatabaseStats()
 
 	return ok(e, DatabasePruneResponse{
 		Cutoff:        cutoff,

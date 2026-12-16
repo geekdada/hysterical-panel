@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -43,11 +44,28 @@ func settingsFromRecord(rec *core.Record) settings {
 // loadSettings reads the singleton app_settings record. A missing record yields
 // the zero value (everything off), keeping registration closed by default.
 func (h *Handlers) loadSettings() settings {
-	recs, err := h.app.FindRecordsByFilter("app_settings", "", "", 1, 0)
-	if err != nil || len(recs) == 0 {
+	load := func() (settings, time.Duration, error) {
+		recs, err := h.app.FindRecordsByFilter("app_settings", "", "", 1, 0)
+		if err != nil {
+			return settings{}, 0, err
+		}
+		if len(recs) == 0 {
+			return settings{}, cacheSettingsTTL, nil
+		}
+		return settingsFromRecord(recs[0]), cacheSettingsTTL, nil
+	}
+	if h.cache == nil {
+		s, _, err := load()
+		if err != nil {
+			return settings{}
+		}
+		return s
+	}
+	s, err := h.cache.settings.GetOrLoad("singleton", "singleton", load)
+	if err != nil {
 		return settings{}
 	}
-	return settingsFromRecord(recs[0])
+	return s
 }
 
 // settingsRecord returns the singleton app_settings record, lazily creating it

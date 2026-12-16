@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 
+	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
 	"hysterical-panel/internal/token"
@@ -83,6 +84,31 @@ func CurrentValue(app core.App, userID string) (string, error) {
 		return "", err
 	}
 	return record.GetString("auth_string"), nil
+}
+
+// CurrentByUserIDs fetches the Current Auth String for the given user IDs in
+// one query, avoiding a full-table scan when listing a single page of users.
+func CurrentByUserIDs(app core.App, userIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	ids := make([]any, 0, len(userIDs))
+	for _, id := range userIDs {
+		ids = append(ids, id)
+	}
+	var records []*core.Record
+	err := app.RecordQuery(Collection).
+		AndWhere(dbx.In("user", ids...)).
+		AndWhere(dbx.HashExp{"state": Current}).
+		All(&records)
+	if err != nil {
+		return nil, err
+	}
+	for _, rec := range records {
+		out[rec.GetString("user")] = rec.GetString("auth_string")
+	}
+	return out, nil
 }
 
 func FindCurrentUserByAuthString(app core.App, authString string) (*core.Record, error) {

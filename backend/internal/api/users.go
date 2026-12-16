@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -21,12 +22,60 @@ type userInput struct {
 	Remark     *string `json:"remark"`
 }
 
+func (h *Handlers) currentAuthString(userID string) (string, error) {
+	load := func() (string, time.Duration, error) {
+		val, err := authstrings.CurrentValue(h.app, userID)
+		if err != nil {
+			return "", 0, err
+		}
+		return val, cacheCurrentAuthTTL, nil
+	}
+	if h.cache == nil {
+		v, _, err := load()
+		return v, err
+	}
+	return h.cache.currentAuth.GetOrLoad(userID, userID, load)
+}
+
+func (h *Handlers) currentAuthStrings(userIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	var missing []string
+	if h.cache == nil {
+		missing = userIDs
+	} else {
+		for _, id := range userIDs {
+			if val, ok := h.cache.currentAuth.Get(id); ok {
+				out[id] = val
+			} else {
+				missing = append(missing, id)
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return out, nil
+	}
+	fetched, err := authstrings.CurrentByUserIDs(h.app, missing)
+	if err != nil {
+		return nil, err
+	}
+	for id, val := range fetched {
+		out[id] = val
+		if h.cache != nil {
+			h.cache.currentAuth.Set(id, val, cacheCurrentAuthTTL)
+		}
+	}
+	return out, nil
+}
+
 func (h *Handlers) getUser(e *core.RequestEvent) error {
 	u, err := h.app.FindRecordById("users", e.Request.PathValue("id"))
 	if err != nil {
 		return apis.NewNotFoundError("user not found", err)
 	}
-	authString, err := authstrings.CurrentValue(h.app, u.Id)
+	authString, err := h.currentAuthString(u.Id)
 	if err != nil {
 		return apis.NewBadRequestError("failed to load auth string", err)
 	}
