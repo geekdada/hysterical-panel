@@ -4,6 +4,7 @@ package cache
 
 import (
 	"container/list"
+	"strconv"
 	"sync"
 	"time"
 
@@ -141,6 +142,34 @@ func (s *Store[K, V]) Clear() {
 	s.order.Init()
 }
 
+// SetIfGeneration stores key with the given TTL only if ttl > 0 and the store's
+// generation still matches gen. Returns true if the entry was stored.
+func (s *Store[K, V]) SetIfGeneration(key K, value V, ttl time.Duration, gen uint64) bool {
+	if s == nil || ttl <= 0 {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gen != gen {
+		return false
+	}
+	s.setLocked(key, value, s.now().Add(ttl))
+	return true
+}
+
+// Generation returns the store's current invalidation generation. Callers that
+// load values outside GetOrLoad can capture this before reading from the backing
+// store and pass it to SetIfGeneration to avoid repopulating stale entries after
+// a concurrent invalidation.
+func (s *Store[K, V]) Generation() uint64 {
+	if s == nil {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen
+}
+
 // BumpGeneration prevents any currently in-flight GetOrLoad call from storing
 // its result into the cache without evicting existing entries.
 func (s *Store[K, V]) BumpGeneration() {
@@ -159,14 +188,20 @@ func (s *Store[K, V]) GetOrLoad(key K, sfKey string, load func() (V, time.Durati
 		v, _, err := load()
 		return v, err
 	}
-	if v, ok := s.Get(key); ok {
+
+	s.mu.Lock()
+	if v, ok := s.getLocked(key, s.now()); ok {
+		s.mu.Unlock()
 		return v, nil
 	}
+	gen := s.gen
+	s.mu.Unlock()
 
 	type loadResult struct {
 		value V
 	}
-	res, err, _ := s.sf.Do(sfKey, func() (any, error) {
+	scopedSFKey := strconv.FormatUint(gen, 10) + "\x00" + sfKey
+	res, err, _ := s.sf.Do(scopedSFKey, func() (any, error) {
 		s.mu.Lock()
 		if v, ok := s.getLocked(key, s.now()); ok {
 			s.mu.Unlock()

@@ -115,6 +115,75 @@ func TestStoreGenerationPreventsStaleRepopulation(t *testing.T) {
 	}
 }
 
+func TestStoreSingleflightSeparatesGenerations(t *testing.T) {
+	s := New[string, string](16)
+	firstStarted := make(chan struct{})
+	releaseFirst := make(chan struct{})
+
+	firstDone := make(chan struct{})
+	go func() {
+		defer close(firstDone)
+		v, err := s.GetOrLoad("k", "k", func() (string, time.Duration, error) {
+			close(firstStarted)
+			<-releaseFirst
+			return "stale", time.Minute, nil
+		})
+		if err != nil || v != "stale" {
+			t.Errorf("pre-invalidation load got (%q, %v), want (stale, nil)", v, err)
+		}
+	}()
+
+	<-firstStarted
+	s.Delete("k")
+
+	// A caller arriving after invalidation must run in the new generation rather
+	// than joining the blocked pre-invalidation flight.
+	v, err := s.GetOrLoad("k", "k", func() (string, time.Duration, error) {
+		return "fresh", time.Minute, nil
+	})
+	if err != nil || v != "fresh" {
+		t.Fatalf("post-invalidation load got (%q, %v), want (fresh, nil)", v, err)
+	}
+
+	close(releaseFirst)
+	<-firstDone
+
+	if cached, ok := s.Get("k"); !ok || cached != "fresh" {
+		t.Fatalf("cached value after stale completion = (%q, %v), want (fresh, true)", cached, ok)
+	}
+}
+
+func TestStoreSetIfGeneration(t *testing.T) {
+	s := New[string, string](16)
+	gen0 := s.Generation()
+
+	if !s.SetIfGeneration("a", "v1", time.Minute, gen0) {
+		t.Fatal("expected SetIfGeneration to succeed for matching generation")
+	}
+	if s.SetIfGeneration("a", "skip", 0, gen0) {
+		t.Fatal("expected SetIfGeneration with non-positive TTL to return false")
+	}
+	if v, ok := s.Get("a"); !ok || v != "v1" {
+		t.Fatalf("Get(a) = (%q, %v), want (v1, true)", v, ok)
+	}
+
+	s.Delete("a")
+	if s.SetIfGeneration("a", "stale", time.Minute, gen0) {
+		t.Fatal("expected SetIfGeneration to reject stale generation")
+	}
+	if _, ok := s.Get("a"); ok {
+		t.Fatal("stale SetIfGeneration must not populate cache")
+	}
+
+	gen1 := s.Generation()
+	if !s.SetIfGeneration("a", "fresh", time.Minute, gen1) {
+		t.Fatal("expected SetIfGeneration to succeed for current generation")
+	}
+	if v, ok := s.Get("a"); !ok || v != "fresh" {
+		t.Fatalf("Get(a) = (%q, %v), want (fresh, true)", v, ok)
+	}
+}
+
 func TestStoreErrorsAndNonPositiveTTLNotCached(t *testing.T) {
 	s := New[string, string](16)
 	boom := errors.New("boom")
@@ -147,6 +216,12 @@ func TestNilStoreActsAsPassThrough(t *testing.T) {
 	}
 	s.Delete("a")
 	s.Clear()
+	if got := s.Generation(); got != 0 {
+		t.Fatalf("nil store Generation() = %d, want 0", got)
+	}
+	if s.SetIfGeneration("a", 1, time.Minute, 0) {
+		t.Fatal("nil store SetIfGeneration must return false")
+	}
 	v, err := s.GetOrLoad("a", "a", func() (int, time.Duration, error) {
 		return 7, time.Minute, nil
 	})
