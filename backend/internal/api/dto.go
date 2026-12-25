@@ -560,6 +560,14 @@ type PanelNodeTrafficResponse struct {
 	ByNode []NodeTraffic `json:"by_node"`
 }
 
+// PanelUserTrafficResponse is returned by GET /users/traffic/summary. ByUser
+// holds only the highest-ranked Users, so it may not add up to all Traffic.
+type PanelUserTrafficResponse struct {
+	From   string        `json:"from"`
+	To     string        `json:"to"`
+	ByUser []UserTraffic `json:"by_user"`
+}
+
 // TrafficSummaryResponse is returned by GET /users/{id}/traffic/summary.
 type TrafficSummaryResponse struct {
 	Total  ByteCount     `json:"total"`
@@ -592,7 +600,7 @@ type NodeTraffic struct {
 	Rx   int64   `json:"rx"`
 }
 
-// UserTraffic is a per-user traffic breakdown inside node summary responses.
+// UserTraffic is a per-user traffic breakdown inside summary responses.
 type UserTraffic struct {
 	User UserRef `json:"user"`
 	Tx   int64   `json:"tx"`

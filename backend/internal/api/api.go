@@ -85,6 +85,7 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 	g.GET("/traffic", h.panelTraffic).Bind(adminOnly)
 	g.GET("/traffic/series", h.panelTrafficSeries).Bind(adminOnly)
 	g.GET("/nodes/traffic/summary", h.panelNodeTrafficSummary).Bind(adminOnly)
+	g.GET("/users/traffic/summary", h.panelUserTrafficSummary).Bind(adminOnly)
 
 	// database management
 	g.GET("/database/stats", h.databaseStats).Bind(adminOnly)

@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  partialMatchKey,
   queryOptions,
   useMutation,
   useQuery,
@@ -60,6 +61,7 @@ type NodeCurrentSpeed = components["schemas"]["NodeCurrentSpeedResponse"];
 type UserCurrentSpeed = components["schemas"]["UserCurrentSpeedResponse"];
 type PanelConfig = components["schemas"]["PanelConfigResponse"];
 type PanelNodeTraffic = components["schemas"]["PanelNodeTrafficResponse"];
+type PanelUserTraffic = components["schemas"]["PanelUserTrafficResponse"];
 type PanelTraffic = components["schemas"]["PanelTrafficResponse"];
 type PanelUser = components["schemas"]["PanelUser"];
 type UserDetail = components["schemas"]["UserDetail"];
@@ -208,6 +210,8 @@ export type AnalyticsOverviewData = {
   series: TrafficSeries | null;
 };
 
+export type UserTrafficSort = "total" | "tx" | "rx";
+
 export type { UserListResponse, UserStatsResponse };
 
 export const queryKeys = {
@@ -221,6 +225,10 @@ export const queryKeys = {
       range?.from ?? "",
       range?.to ?? "",
     ] as const,
+  analyticsTopUsersRange: (range: TrafficRangeQuery) =>
+    [...queryKeys.analyticsBase(), "top-users", range.from, range.to] as const,
+  analyticsTopUsers: (range: TrafficRangeQuery, sort: UserTrafficSort) =>
+    [...queryKeys.analyticsTopUsersRange(range), sort] as const,
   config: () => [...queryKeys.all, "config"] as const,
   loginMethods: () => [...queryKeys.all, "login-methods"] as const,
   userOAuthLinks: (userId: string) => [...queryKeys.all, "users", userId, "oauth-links"] as const,
@@ -602,6 +610,24 @@ export function analyticsOverviewQueryOptions(range: TrafficRangeQuery) {
   return queryOptions({
     queryKey: queryKeys.analyticsOverview(range),
     queryFn: () => fetchAnalyticsOverview(range),
+  });
+}
+
+export function analyticsTopUsersQueryOptions(range: TrafficRangeQuery, sort: UserTrafficSort) {
+  return queryOptions({
+    queryKey: queryKeys.analyticsTopUsers(range, sort),
+    queryFn: () =>
+      apiRequest<PanelUserTraffic>(
+        apiClient.GET("/api/panel/users/traffic/summary", {
+          params: { query: { from: range.from, sort, to: range.to } },
+        })
+      ),
+    // Rows stay visible while re-sorting. Rows from another range would be wrong.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery &&
+      partialMatchKey(previousQuery.queryKey, queryKeys.analyticsTopUsersRange(range))
+        ? previous
+        : undefined,
   });
 }
 

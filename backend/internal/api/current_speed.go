@@ -86,7 +86,11 @@ func (h *Handlers) nodeCurrentSpeed(e *core.RequestEvent) error {
 	if len(cursors) > currentSpeedTopUsers {
 		cursors = cursors[:currentSpeedTopUsers]
 	}
-	emails, err := h.userEmailsByID(cursors)
+	userIDs := make([]string, 0, len(cursors))
+	for _, cursor := range cursors {
+		userIDs = append(userIDs, cursor.GetString("user"))
+	}
+	emails, err := h.userEmailsByID(userIDs)
 	if err != nil {
 		return apis.NewBadRequestError("failed to read users", err)
 	}
@@ -105,11 +109,7 @@ func cursorSpeedTotal(cursor *core.Record) int64 {
 	return int64(cursor.GetInt("current_tx_speed")) + int64(cursor.GetInt("current_rx_speed"))
 }
 
-func (h *Handlers) userEmailsByID(cursors []*core.Record) (map[string]string, error) {
-	ids := make([]string, 0, len(cursors))
-	for _, cursor := range cursors {
-		ids = append(ids, cursor.GetString("user"))
-	}
+func (h *Handlers) userEmailsByID(ids []string) (map[string]string, error) {
 	users, err := h.app.FindRecordsByIds("users", ids)
 	if err != nil {
 		return nil, err

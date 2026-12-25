@@ -192,7 +192,7 @@ hysterical-panel/
 │           ├── email_sendouts.go Email Sendout 接口（校验、收件人展开、历史、取消/重发）
 │           ├── register.go     公开自助注册 + registrationDecision + auth_string 生成
 │           ├── mailer.go       邀请信 / 验证信（PocketBase SMTP，含 link 兜底）
-│           ├── traffic_panel.go admin 全局用量看板（GET /traffic、/traffic/series、/nodes/traffic/summary）
+│           ├── traffic_panel.go admin 全局用量看板（GET /traffic、/traffic/series、/nodes/traffic/summary、/users/traffic/summary）
 │           ├── traffic.go      用户用量 summary / series
 │           ├── traffic_source.go 流量查询共用读取：小时数据完整的日期读 hourly，更早的日期读 daily
 │           ├── node_traffic.go 节点维度用量 summary / series
@@ -323,7 +323,7 @@ hysterical-panel/
 - `GET /users/{id}`、`GET /users/{id}/traffic/*` 允许 admin 或本人访问；`GET /users/{id}/live` 仅 admin。用户列表、创建、修改、删除仍仅 admin。`PATCH /users/{id}` 在状态从 `active`→`disabled` 或 `auth_string` 变更时，**异步**对 `nodesForUser(userID)` 返回的每个节点扇出 `POST /kick [user.id]`（3 并发，5s/节点，best-effort，失败只记日志，不阻塞响应）；详见核心决策 #6。
 - `GET /users`（仅 admin）是**分页 / 排序 / 筛选**列表（`users_list.go`：`page`、`perPage`∈{25,50,100}、`search`、`sort` 白名单），`GET /users/stats` 给看板汇总。`POST /users/{id}/reset-auth-string`（`requireActiveAdminOrSelf`，设置页供所有人自助重置）、`POST /nodes/{id}/reset-api-secret`（仅 admin）重新随机生成对应凭据并返回（节点 secret 仍脱敏）；重置 Auth String 同样异步扇出 `/kick`。
 - `POST /users/{id}/password`（`requireActiveSelf`，`password.go`）：本人设置新面板密码，请求体 `{ password, password_confirm }`，**不要求旧密码**（明确接受的风险）。长度等规则沿用 users collection 的 password 字段，错误码映射为固定消息。保存会刷新 `tokenKey`，其他会话全部失效；响应以空 auth method 返回与登录同形的 `{token, record}` 以保留当前会话，因此不计入 `last_login_*`，OIDC `auth_time` 沿用原会话。不撤销 OIDC 授权、不 kick 节点。
-- **admin 全局看板**：`GET /traffic`、`GET /traffic/series`（`from`/`to` 必填，UTC）、`GET /nodes/traffic/summary` 是跨用户跨节点的全局聚合（`traffic_panel.go`），与下面单节点维度接口区分。
+- **admin 全局看板**：`GET /traffic`、`GET /traffic/series`（`from`/`to` 必填，UTC）、`GET /nodes/traffic/summary`、`GET /users/traffic/summary` 是跨用户跨节点的全局聚合（`traffic_panel.go`），与下面单节点维度接口区分。`GET /users/traffic/summary` 按 `sort=total|tx|rx`（默认 `total`，其他值 400）降序，只返回范围内有流量的前 10 个 User，不含其余 User 的汇总。
 - `GET /database/stats`、`POST /database/prune`（仅 admin，`database.go`）：查看库体量并按 **90 天 UTC 留存**裁剪 `traffic_hourly`；`traffic_daily` 不裁剪，超过 90 天的查询自动改读日汇总。
 - OAuth2 社交账号关联：`GET /users/{id}/oauth-links`、`DELETE /users/{id}/oauth-links/{linkId}`（`requireActiveAdminOrSelf`，`oauth2_links.go`），设置页（本人）与用户详情页（admin）共用。
 - passkey：`GET /users/{id}/passkeys`、`DELETE /users/{id}/passkeys/{passkeyId}`（`requireActiveAdminOrSelf`）；注册 `POST /users/{id}/passkeys/registration/{options,finish}`（`requireActiveSelf`）。详见核心决策 #9。

@@ -72,6 +72,7 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 		"PanelAuthResponse":                 PanelAuthResponse{},
 		"PanelTrafficResponse":              PanelTrafficResponse{},
 		"PanelNodeTrafficResponse":          PanelNodeTrafficResponse{},
+		"PanelUserTrafficResponse":          PanelUserTrafficResponse{},
 		"TrafficSummaryResponse":            TrafficSummaryResponse{},
 		"TrafficSeriesResponse":             TrafficSeriesResponse{},
 		"NodeTrafficSummaryResponse":        NodeTrafficSummaryResponse{},
@@ -508,6 +509,33 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 						Value: &openapi3.Response{
 							Description: ptr("Per-node traffic totals for the requested range"),
 							Content:     content(ref("PanelNodeTrafficResponse")),
+						},
+					}),
+					openapi3.WithStatus(400, badRequest),
+				),
+			}
+			withAuth(op)
+			return op
+		}(),
+	})
+
+	// ── /users/traffic/summary ───────────────────────────────────────────
+	t.Paths.Set("/api/panel/users/traffic/summary", &openapi3.PathItem{
+		Get: func() *openapi3.Operation {
+			op := &openapi3.Operation{
+				OperationID: "panelUserTrafficSummary",
+				Summary:     "Get the 10 users with the most traffic across all nodes for a UTC datetime range",
+				Tags:        []string{"traffic"},
+				Parameters: openapi3.Parameters{
+					dateTimeQueryParam("from", "Start datetime (UTC, inclusive)", true),
+					dateTimeQueryParam("to", "End datetime (UTC, inclusive)", true),
+					stringQueryParam("sort", "Byte count that ranks users, highest first; defaults to total", "total", "tx", "rx"),
+				},
+				Responses: openapi3.NewResponses(
+					openapi3.WithStatus(200, &openapi3.ResponseRef{
+						Value: &openapi3.Response{
+							Description: ptr("Highest-ranked users with traffic in the requested range"),
+							Content:     content(ref("PanelUserTrafficResponse")),
 						},
 					}),
 					openapi3.WithStatus(400, badRequest),
