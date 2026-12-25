@@ -33,7 +33,8 @@ export function AnnouncementEditor({
   onChange,
   onBusyChange,
 }: {
-  initialContent?: Record<string, unknown>;
+  /** The editor document, or HTML for an announcement written without the editor. */
+  initialContent?: Record<string, unknown> | string;
   onChange: (document: AnnouncementDocument) => void;
   onBusyChange: (busy: boolean) => void;
 }) {
@@ -45,7 +46,7 @@ export function AnnouncementEditor({
   const extensions = useMemo(() => announcementExtensions(() => originRef.current), []);
   const editor = useEditor({
     extensions,
-    content: (initialContent as JSONContent | undefined) ?? "",
+    content: (initialContent as JSONContent | string | undefined) ?? "",
     immediatelyRender: false,
     onCreate: (event) => onChange(readDocument(event.editor)),
     onUpdate: (event) => onChange(readDocument(event.editor)),

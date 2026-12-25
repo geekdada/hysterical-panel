@@ -76,22 +76,40 @@ function jsonMedia(
   doc: OpenAPI3,
   content: Record<string, MediaTypeObject | ReferenceObject> | undefined
 ): MediaTypeObject | undefined {
-  const media = content?.["application/json"];
+  return mediaOf(doc, content, "application/json");
+}
+
+function mediaOf(
+  doc: OpenAPI3,
+  content: Record<string, MediaTypeObject | ReferenceObject> | undefined,
+  type: string
+): MediaTypeObject | undefined {
+  const media = content?.[type];
   return media ? resolveRef(doc, media) : undefined;
 }
 
-function requestBodyMedia(doc: OpenAPI3, entry: DocOperation): MediaTypeObject | undefined {
+function requestBodyMedia(
+  doc: OpenAPI3,
+  entry: DocOperation,
+  type: string
+): MediaTypeObject | undefined {
   const body = entry.operation.requestBody;
-  return body ? jsonMedia(doc, resolveRef<RequestBodyObject>(doc, body).content) : undefined;
+  return body ? mediaOf(doc, resolveRef<RequestBodyObject>(doc, body).content, type) : undefined;
 }
 
 export function requestBodyExample(doc: OpenAPI3, entry: DocOperation): unknown {
-  return requestBodyMedia(doc, entry)?.example;
+  return requestBodyMedia(doc, entry, "application/json")?.example;
+}
+
+export function requestBodyFields(doc: OpenAPI3, entry: DocOperation): DocField[] {
+  return [
+    ...mediaFields(doc, requestBodyMedia(doc, entry, "application/json")),
+    ...mediaFields(doc, requestBodyMedia(doc, entry, "multipart/form-data")),
+  ];
 }
 
 // Request bodies are flat objects, so one level of properties is enough.
-export function requestBodyFields(doc: OpenAPI3, entry: DocOperation): DocField[] {
-  const media = requestBodyMedia(doc, entry);
+function mediaFields(doc: OpenAPI3, media: MediaTypeObject | undefined): DocField[] {
   if (!media?.schema) return [];
   const schema = resolveRef<SchemaObject>(doc, media.schema);
   const properties = "properties" in schema ? (schema.properties ?? {}) : {};
@@ -109,6 +127,7 @@ export function requestBodyFields(doc: OpenAPI3, entry: DocOperation): DocField[
 
 export function schemaTypeLabel(schema: SchemaObject | undefined): string {
   if (!schema || !("type" in schema) || !schema.type) return "any";
+  if (schema.format === "binary") return "file";
   const types = Array.isArray(schema.type) ? schema.type : [schema.type];
   const label = types.filter((type) => type !== "null").join(" | ");
   return types.includes("null") || schema.nullable ? `${label} | null` : label;
@@ -141,6 +160,11 @@ export function curlCommand(origin: string, entry: DocOperation, doc: OpenAPI3):
   const body = requestBodyExample(doc, entry);
   if (body !== undefined) {
     lines.push(`  -H "Content-Type: application/json"`, `  -d ${shellQuote(JSON.stringify(body))}`);
+  }
+  // curl sets the multipart Content-Type itself, because it picks the boundary.
+  for (const field of mediaFields(doc, requestBodyMedia(doc, entry, "multipart/form-data"))) {
+    const value = field.type === "file" ? "@/path/to/file" : field.name.toUpperCase();
+    lines.push(`  -F "${field.name}=${value}"`);
   }
   return lines.join(" \\\n");
 }

@@ -133,7 +133,7 @@ The panel's HTTP auth callback for Nodes deciding whether a client may connect. 
 _Avoid_: webhook (as the feature name), AAA, login API, auth server
 
 **Management API**:
-An optional, default-absent external channel for systems to query or create Users, read Subscription Types, list and grant User Subscriptions, top up or end them, and register, edit, enable, disable, test or soft-delete Nodes with a Bearer token. Distinct from panel login and Node Client Auth; when disabled it must not advertise itself.
+An optional, default-absent external channel for systems to query or create Users, read Subscription Types, list and grant User Subscriptions, top up or end them, register, edit, enable, disable, test or soft-delete Nodes, and manage Announcements and Uploaded Files with a Bearer token. Distinct from panel login and Node Client Auth; when disabled it must not advertise itself.
 _Avoid_: admin API, public API, provisioning API, service account API (as the product name)
 
 **Connected App**:
@@ -241,9 +241,13 @@ An administrator-curated pointer to an off-panel web resource, shown in the same
 _Avoid_: Bookmark, Shortcut, External Link, Quick Link
 
 **Announcement**:
-An administrator-written rich-text article published inside the panel for every User who can sign in to read. It is never mailed, and its publish time is when it was created.
+A rich-text article, written by an administrator or sent through the Management API, published inside the panel for every User who can sign in to read. It is never mailed, and its publish time is when it was created.
 _Avoid_: Notice, Post, Bulletin, Email Sendout (that is mailed)
 
 **Pinned Announcement**:
 An Announcement the administrator has chosen to list on every User's user page, newest first. Several can be pinned at once, and a hidden Announcement can never be pinned.
 _Avoid_: Highlighted, Featured, Sticky
+
+**Uploaded File**:
+A file stored in the panel that anyone holding its address can download without signing in. An Announcement may show or link to it, but does not own it: the file outlives the Announcement.
+_Avoid_: Attachment (implies the Announcement owns it), Asset, Media

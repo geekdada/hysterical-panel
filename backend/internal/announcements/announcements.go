@@ -31,8 +31,9 @@ var (
 	ErrPinnedHidden   = errors.New("a hidden announcement cannot be pinned")
 )
 
-// Body is the editor output. HTML is rendered to readers and Content lets the
-// editor load the Announcement again.
+// Body is what readers see. HTML is rendered to them and Content lets the
+// editor load the Announcement again. A nil Content means the HTML was written
+// without the editor, which then loads the HTML instead (ADR-0018).
 type Body struct {
 	HTML    string
 	Content json.RawMessage
@@ -84,14 +85,25 @@ func normalizeTitle(raw string) (string, error) {
 	return title, nil
 }
 
-// prepareBody sanitizes the HTML and checks both parts of the editor output.
-func prepareBody(body Body) (Body, error) {
-	content := bytes.TrimSpace(body.Content)
+func prepareContent(raw json.RawMessage) (json.RawMessage, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	content := bytes.TrimSpace(raw)
 	if len(content) > MaxContentBytes {
-		return Body{}, ErrBodyTooLarge
+		return nil, ErrBodyTooLarge
 	}
 	if len(content) == 0 || content[0] != '{' || !json.Valid(content) {
-		return Body{}, ErrContentInvalid
+		return nil, ErrContentInvalid
+	}
+	return content, nil
+}
+
+// prepareBody sanitizes the HTML and checks the editor document.
+func prepareBody(body Body) (Body, error) {
+	content, err := prepareContent(body.Content)
+	if err != nil {
+		return Body{}, err
 	}
 	clean := SanitizeHTML(body.HTML)
 	if len(clean) > MaxHTMLBytes {
@@ -185,16 +197,38 @@ func ListPinned(app core.App) ([]*core.Record, error) {
 // ListPublished returns one page of Announcements visible to readers and
 // the total count across all pages.
 func ListPublished(app core.App, page, perPage int) ([]*core.Record, int, error) {
-	total, err := app.CountRecords(Collection, dbx.HashExp{"hidden": false})
+	return listPage(app, "hidden = false", page, perPage, dbx.HashExp{"hidden": false})
+}
+
+// ListAllPage returns one page of every Announcement, hidden ones included,
+// and the total count across all pages.
+func ListAllPage(app core.App, page, perPage int) ([]*core.Record, int, error) {
+	return listPage(app, "", page, perPage)
+}
+
+// listPage takes the same condition twice because PocketBase counts with a
+// dbx expression and finds with a filter string.
+func listPage(app core.App, filter string, page, perPage int, counted ...dbx.Expression) ([]*core.Record, int, error) {
+	total, err := app.CountRecords(Collection, counted...)
 	if err != nil {
 		return nil, 0, err
 	}
 	offset := (max(page, 1) - 1) * perPage
-	records, err := app.FindRecordsByFilter(Collection, "hidden = false", newestFirst, perPage, offset)
+	records, err := app.FindRecordsByFilter(Collection, filter, newestFirst, perPage, offset)
 	if err != nil {
 		return nil, 0, err
 	}
 	return records, int(total), nil
+}
+
+// IDsContaining returns the ids of Announcements, hidden ones included, whose
+// HTML contains text. It finds the Announcements that use an Uploaded File.
+func IDsContaining(app core.App, text string) ([]string, error) {
+	ids := []string{}
+	err := app.DB().Select("id").From(Collection).
+		Where(dbx.NewExp("instr(html, {:text}) > 0", dbx.Params{"text": text})).
+		OrderBy("created DESC", "id DESC").Column(&ids)
+	return ids, err
 }
 
 // HasPublished reports whether readers can see any Announcement at all.

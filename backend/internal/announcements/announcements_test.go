@@ -74,7 +74,7 @@ func TestCreateValidates(t *testing.T) {
 		"empty body":    {Input{Title: "t", Body: Body{HTML: "<p><script>x</script></p>", Content: validContent}}, ErrBodyEmpty},
 		"huge body":     {Input{Title: "t", Body: Body{HTML: "<p>" + strings.Repeat("a", MaxHTMLBytes) + "</p>", Content: validContent}}, ErrBodyTooLarge},
 		"array content": {Input{Title: "t", Body: Body{HTML: "<p>x</p>", Content: json.RawMessage(`[]`)}}, ErrContentInvalid},
-		"no content":    {Input{Title: "t", Body: Body{HTML: "<p>x</p>"}}, ErrContentInvalid},
+		"null content":  {Input{Title: "t", Body: Body{HTML: "<p>x</p>", Content: json.RawMessage(`null`)}}, ErrContentInvalid},
 		"pinned hidden": {Input{Title: "t", Body: Body{HTML: "<p>x</p>", Content: validContent}, Flags: Flags{Pinned: true, Hidden: true}}, ErrPinnedHidden},
 	}
 	for name, tc := range cases {
@@ -104,6 +104,50 @@ func TestCreateStoresSanitizedBody(t *testing.T) {
 	}
 	if got, _ := stored.Get("content").(types.JSONRaw); string(got) != string(validContent) {
 		t.Errorf("content = %s", got)
+	}
+}
+
+func TestHTMLOnlyBodyClearsEditorContent(t *testing.T) {
+	app := newTestApp(t)
+	record, err := Create(app, "", validInput("Edited"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Update(app, record, Patch{Body: &Body{HTML: "<p>New</p>"}}); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := app.FindRecordById(Collection, record.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.GetString("html"); got != "<p>New</p>" {
+		t.Errorf("html = %q", got)
+	}
+	var content map[string]any
+	if err := stored.UnmarshalJSONField("content", &content); err != nil || content != nil {
+		t.Errorf("content = %v, err = %v, want null", content, err)
+	}
+}
+
+func TestIDsContaining(t *testing.T) {
+	app := newTestApp(t)
+	in := validInput("Uses file")
+	in.Body.HTML = `<p><img src="/api/files/files/abcdefghij12345/a_1.png"></p>`
+	in.Flags.Hidden = true
+	user, err := Create(app, "", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Create(app, "", validInput("Other")); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := IDsContaining(app, "/api/files/files/abcdefghij12345/")
+	if err != nil || len(ids) != 1 || ids[0] != user.Id {
+		t.Fatalf("ids = %v, err = %v, want the hidden announcement", ids, err)
+	}
+	ids, err = IDsContaining(app, "/api/files/files/zzzzzzzzzz12345/")
+	if err != nil || len(ids) != 0 {
+		t.Fatalf("ids = %v, err = %v, want none", ids, err)
 	}
 }
 
@@ -170,6 +214,11 @@ func TestReaderQueriesHideHiddenAndSortNewestFirst(t *testing.T) {
 
 	all, _ := ListAll(app)
 	assertIDs(t, "all", all, plain, hidden, newer, older)
+	page, total, err = ListAllPage(app, 1, 3)
+	if err != nil || total != 4 {
+		t.Errorf("total = %d, err = %v, want 4", total, err)
+	}
+	assertIDs(t, "all page 1", page, plain, hidden, newer)
 
 	if _, err := FindPublished(app, hidden.Id); err == nil {
 		t.Error("hidden announcement found by reader lookup")

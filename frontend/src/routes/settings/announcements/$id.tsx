@@ -65,6 +65,11 @@ function EditAnnouncementPage() {
   );
 }
 
+// Announcements written through the Management API have no editor document.
+function editorContent({ content, html }: ManagedAnnouncementDetail) {
+  return Object.keys(content).length > 0 ? content : html;
+}
+
 function EditAnnouncement({ announcement }: { announcement: ManagedAnnouncementDetail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -94,7 +99,7 @@ function EditAnnouncement({ announcement }: { announcement: ManagedAnnouncementD
           pinned: announcement.pinned,
           hidden: announcement.hidden,
         }}
-        initialContent={announcement.content}
+        initialContent={editorContent(announcement)}
         showHidden
         submitLabel={m.announcement_form_save()}
         pending={saveMutation.isPending}

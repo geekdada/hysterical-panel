@@ -111,13 +111,18 @@ func addAnnouncementPaths(t *openapi3.T, d announcementPathDeps) {
 	t.Paths.Set("/api/panel/files", &openapi3.PathItem{Post: d.uploadFileOp()})
 }
 
-func (d announcementPathDeps) uploadFileOp() *openapi3.Operation {
-	o := d.op("uploadFile", "Upload one public file of up to 1 GiB", "UploadedFile", "")
+// uploadFormSchema describes the multipart body both upload routes take.
+func uploadFormSchema() *openapi3.Schema {
 	form := openapi3.NewObjectSchema().
 		WithPropertyRef(uploadFormField, &openapi3.SchemaRef{Value: openapi3.NewStringSchema().WithFormat("binary")})
 	form.Required = []string{uploadFormField}
+	return form
+}
+
+func (d announcementPathDeps) uploadFileOp() *openapi3.Operation {
+	o := d.op("uploadFile", "Upload one public file of up to 1 GiB", "UploadedFile", "")
 	o.RequestBody = &openapi3.RequestBodyRef{Value: openapi3.NewRequestBody().WithRequired(true).
-		WithFormDataSchema(form)}
+		WithFormDataSchema(uploadFormSchema())}
 	o.Responses.Set("400", d.badRequest)
 	o.Responses.Set("413", &openapi3.ResponseRef{Value: &openapi3.Response{
 		Description: ptr("File larger than 1 GiB"),

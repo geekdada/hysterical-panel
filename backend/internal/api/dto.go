@@ -1169,3 +1169,59 @@ type UploadedFile struct {
 	Size int64  `json:"size"`
 	Path string `json:"path"`
 }
+
+// ManagementAnnouncement is the Management API detail. It leaves out the
+// editor document, which only the panel's editor can produce.
+type ManagementAnnouncement struct {
+	ManagedAnnouncement
+	HTML string `json:"html"`
+}
+
+// ManagementAnnouncementListResponse is one page of every Announcement,
+// hidden ones included, newest first.
+type ManagementAnnouncementListResponse struct {
+	Items   []ManagedAnnouncement `json:"items"`
+	Total   int                   `json:"total"`
+	Page    int                   `json:"page"`
+	PerPage int                   `json:"per_page"`
+}
+
+// ManagementAnnouncementCreateRequest is the body for POST /api/mgmt/announcements.
+type ManagementAnnouncementCreateRequest struct {
+	Title  string `json:"title"`
+	HTML   string `json:"html"`
+	Pinned bool   `json:"pinned,omitzero"`
+	Hidden bool   `json:"hidden,omitzero"`
+}
+
+// ManagementAnnouncementUpdateRequest is the body for PATCH /api/mgmt/announcements/{id}.
+type ManagementAnnouncementUpdateRequest struct {
+	Title  *string `json:"title,omitempty"`
+	HTML   *string `json:"html,omitempty"`
+	Pinned *bool   `json:"pinned,omitempty"`
+	Hidden *bool   `json:"hidden,omitempty"`
+}
+
+// ManagementFile is an Uploaded File. Path is relative and public, so anyone
+// holding it can download the file without signing in.
+type ManagementFile struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	MIME    string `json:"mime"`
+	Size    int64  `json:"size"`
+	Path    string `json:"path"`
+	Created string `json:"created"`
+}
+
+// ManagementFileListResponse is one page of Uploaded Files, newest first.
+type ManagementFileListResponse struct {
+	Items   []ManagementFile `json:"items"`
+	Total   int              `json:"total"`
+	Page    int              `json:"page"`
+	PerPage int              `json:"per_page"`
+}
+
+// ManagementFileUpdateRequest is the body for PATCH /api/mgmt/files/{id}.
+type ManagementFileUpdateRequest struct {
+	Name string `json:"name"`
+}

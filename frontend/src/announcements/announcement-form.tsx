@@ -49,7 +49,7 @@ export function AnnouncementForm({
   onSubmit,
 }: {
   initial: Pick<AnnouncementFormValues, "title" | "pinned" | "hidden">;
-  initialContent?: Record<string, unknown>;
+  initialContent?: Record<string, unknown> | string;
   showHidden: boolean;
   submitLabel: string;
   pending: boolean;
