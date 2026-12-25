@@ -273,6 +273,8 @@ auth:
 
 该路由**不**进 `openapi.json`：它由 Hysteria 节点调用，不是前端 client 的一部分。
 
+排查鉴权失败：两个回调都把原始请求体（最多 2000 字节）写进 PocketBase 后台 `/_/` 请求日志的 `data.meta.body`。里面有客户端使用的凭据，包括仍有效的，请像保护数据库一样保护日志。AnyTLS 发送的是 `hex(sha256(password))`，可用 `printf %s '<password>' | shasum -a 256` 比对。
+
 ### anytls 回调 `POST /api/anytls/auth`（供 anytls 节点调用）
 
 给 [anytls fork](https://github.com/geekdada/anytls-go/tree/feat/stats-and-http-auth) 的 `auth.type: http` 用。契约与 `/api/hysteria/auth` 完全一致，唯一区别是 AnyTLS 客户端发送 `hex(sha256(password))`；后端只匹配 Current `user_auth_strings.auth_string_anytls_hash`。成功同样返回 `user.id`，Retired hash 不再认证。原始 Auth String 与派生 hash 都保存在内部 `user_auth_strings` history 中，普通 API 只返回 Current 值。

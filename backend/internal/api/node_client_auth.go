@@ -1,12 +1,16 @@
 package api
 
 import (
+	"bytes"
+	"io"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+
 	"hysterical-panel/internal/subscriptions"
 	"hysterical-panel/internal/token"
 )
@@ -22,6 +26,9 @@ import (
 // Both endpoints return the matched User ID as the stable Node Client ID. The
 // credential is therefore never retained by the Node as its accounting key.
 
+// maxLoggedBodyBytes bounds what an unauthenticated caller can write to the log.
+const maxLoggedBodyBytes = 2000
+
 // nodeClientAuthRequest matches Hysteria 2's HTTP auth payload:
 // https://v2.hysteria.network/docs/advanced/Auth/#http
 // anytls sends the same shape plus an extra "variant" field, which BindBody ignores.
@@ -36,13 +43,14 @@ type nodeClientAuthRequest struct {
 // the stable identifier consumed by the Node's stats and kick APIs.
 //
 // Every rejection answers {"ok":false} as the Hysteria contract requires, while
-// keeping a descriptive status code for logs. We never log the auth value itself
-// (it's a credential), only addr and the rejection reason.
+// keeping a descriptive status code for logs. The PocketBase request log keeps
+// the request body, credential included. Stdout only gets addr and the reason.
 func (h *Handlers) handleNodeClientAuth(
 	e *core.RequestEvent,
 	logPrefix string,
 	lookup func(string) (*core.Record, error),
 ) error {
+	logRequestBody(e)
 	var in nodeClientAuthRequest
 	if err := e.BindBody(&in); err != nil {
 		return rejectNodeClient(e, http.StatusBadRequest, logPrefix, in.Addr, "invalid body")
@@ -163,6 +171,18 @@ func (h *Handlers) evaluateNodeClientAuth(
 		UserID:  user.Id,
 		Status:  http.StatusOK,
 	}, ttl, nil
+}
+
+// logRequestBody adds the raw body to the PocketBase request log as
+// data.meta.body and leaves it readable for the handler.
+func logRequestBody(e *core.RequestEvent) {
+	body, err := io.ReadAll(e.Request.Body)
+	if err != nil {
+		log.Printf("read request body for the log: %v", err)
+	}
+	e.Request.Body = io.NopCloser(bytes.NewReader(body))
+	logged := string(body[:min(len(body), maxLoggedBodyBytes)])
+	e.Set(apis.RequestEventKeyLogMeta, map[string]any{"body": logged})
 }
 
 // rejectNodeClient logs the reason and answers with the {"ok":false} body that
