@@ -113,7 +113,12 @@ type AutomaticEmailsResponse = components["schemas"]["AutomaticEmailsResponse"];
 type AutomaticEmailDetail = components["schemas"]["AutomaticEmailKindDetail"];
 type AutomaticEmailTemplateRequest = components["schemas"]["AutomaticEmailTemplateRequest"];
 type AutomaticEmailKindUpdateRequest = components["schemas"]["AutomaticEmailKindUpdateRequest"];
-export type AutomaticEmailKind = NonNullable<EmailSendout["automatic_kind"]>;
+export type SendoutAutomaticKind = NonNullable<EmailSendout["automatic_kind"]>;
+// Kinds with an editable template. The Daily Traffic Report has a fixed one.
+export type AutomaticEmailKind = Exclude<SendoutAutomaticKind, "daily_traffic_report">;
+export type DailyTrafficReport = components["schemas"]["DailyTrafficReportResponse"];
+type DailyTrafficReportUpdateRequest = components["schemas"]["DailyTrafficReportUpdateRequest"];
+type DailyTrafficReportTestRequest = components["schemas"]["DailyTrafficReportTestRequest"];
 export type EmailSendoutSource = EmailSendout["source"];
 type RecipientStatus = NonNullable<EmailSendoutRecipient["status"]>;
 
@@ -270,6 +275,7 @@ export const queryKeys = {
     [...queryKeys.emailSendouts(), "source", source] as const,
   automaticEmails: () => [...queryKeys.all, "automatic-emails"] as const,
   automaticEmail: (kind: AutomaticEmailKind) => [...queryKeys.automaticEmails(), kind] as const,
+  dailyTrafficReport: () => [...queryKeys.all, "daily-traffic-report"] as const,
   emailSendoutContext: () => [...queryKeys.emailSendouts(), "context"] as const,
   emailSendoutCandidates: (search: string) =>
     [...queryKeys.emailSendouts(), "candidates", search] as const,
@@ -1515,6 +1521,31 @@ export function useSaveAutomaticEmailTemplate(kind: AutomaticEmailKind) {
 
 export function useUpdateAutomaticEmailKind(kind: AutomaticEmailKind) {
   return useAutomaticEmailMutation(kind, updateAutomaticEmailKind);
+}
+
+export function dailyTrafficReportQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.dailyTrafficReport(),
+    queryFn: () => apiRequest<DailyTrafficReport>(apiClient.GET("/api/panel/daily-traffic-report")),
+  });
+}
+
+export function useUpdateDailyTrafficReport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DailyTrafficReportUpdateRequest) =>
+      apiRequest<DailyTrafficReport>(apiClient.PATCH("/api/panel/daily-traffic-report", { body })),
+    onSuccess: (saved) => queryClient.setQueryData(queryKeys.dailyTrafficReport(), saved),
+  });
+}
+
+export function useSendDailyTrafficReportTest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DailyTrafficReportTestRequest) =>
+      apiRequest<EmailSendout>(apiClient.POST("/api/panel/daily-traffic-report/test", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.emailSendouts() }),
+  });
 }
 
 export function fetchMonitors(): Promise<Monitor[]> {

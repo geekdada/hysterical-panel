@@ -232,6 +232,10 @@ _Avoid_: renewal email, reset notice, available email
 The administrator-edited subject and body of one Automatic Email Kind. It holds placeholders that the panel fills with the User's figures when it sends. A single template carries every language the email should show.
 _Avoid_: Sendout (that is one composed message), layout, frame
 
+**Daily Traffic Report**:
+The one scheduled email that tells chosen admins, once a day, the Traffic of the last 24 whole hours: the total, every Node that carried Traffic and the ten Users with the most. Its content is fixed; an administrator picks the language, send time and recipients. A chosen recipient who is not an active, Verified admin when it is sent is skipped, and the report turns itself off when nobody is left. It appears in Sendout history but is not an Automatic Email, which goes to a User about that User's own allowance.
+_Avoid_: newsletter, digest, Automatic Email, Email Sendout (as its name), summary email
+
 **Resource Link**:
 An administrator-curated pointer to an off-panel web resource, shown in the same admin-defined order to every User on their user page. Opening one goes through the panel, which counts the visit before sending the visitor on; anyone holding the link can open it without signing in.
 _Avoid_: Bookmark, Shortcut, External Link, Quick Link

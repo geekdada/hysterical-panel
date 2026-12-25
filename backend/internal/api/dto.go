@@ -1054,6 +1054,41 @@ type AutomaticEmailKindUpdateRequest struct {
 	ThresholdPercent *int  `json:"threshold_percent,omitempty"`
 }
 
+// DailyTrafficReportResponse is the report's settings. Language and TimeZone
+// are null until an admin first saves them. Recipients lists every eligible
+// admin plus chosen recipients who are no longer eligible.
+type DailyTrafficReportResponse struct {
+	SMTPEnabled    bool                          `json:"smtp_enabled"`
+	Enabled        bool                          `json:"enabled"`
+	Language       *string                       `json:"language"`
+	SendHour       int                           `json:"send_hour"`
+	TimeZone       *string                       `json:"time_zone"`
+	NextSendAt     *string                       `json:"next_send_at"`
+	AutoDisabledAt *string                       `json:"auto_disabled_at"`
+	Recipients     []DailyTrafficReportRecipient `json:"recipients"`
+}
+
+// DailyTrafficReportRecipient is an admin who is or can be a recipient.
+type DailyTrafficReportRecipient struct {
+	ID       string `json:"id"`
+	Email    string `json:"email"`
+	Eligible bool   `json:"eligible"`
+	Selected bool   `json:"selected"`
+}
+
+type DailyTrafficReportUpdateRequest struct {
+	Enabled      *bool     `json:"enabled,omitempty"`
+	Language     *string   `json:"language,omitempty"`
+	SendHour     *int      `json:"send_hour,omitempty"`
+	TimeZone     *string   `json:"time_zone,omitempty"`
+	RecipientIDs *[]string `json:"recipient_ids,omitempty"`
+}
+
+type DailyTrafficReportTestRequest struct {
+	Language string `json:"language"`
+	TimeZone string `json:"time_zone"`
+}
+
 // AnnouncementSummary is the title-and-time view readers see in lists.
 type AnnouncementSummary struct {
 	ID      string `json:"id"`

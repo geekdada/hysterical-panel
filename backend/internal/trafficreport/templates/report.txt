@@ -1,0 +1,14 @@
+{{.AppName}}
+
+{{.Title}}
+{{.Period}} {{.PeriodText}}
+
+{{.Total}} {{bytes .Report.Total.Total}} ({{.Upload}} {{bytes .Report.Total.Tx}}, {{.Download}} {{bytes .Report.Total.Rx}})
+{{range $section := .Sections}}
+{{.Heading}}
+{{range .Rows}}- {{.Name}}{{with $section.StateLabel .State}} ({{.}}){{end}}: {{bytes .Total}} ({{$section.Upload}} {{bytes .Tx}}, {{$section.Download}} {{bytes .Rx}})
+{{else}}{{.Empty}}
+{{end}}{{end}}
+{{.Notice}}
+{{with .PanelURL}}{{$.OpenPanel}}: {{.}}
+{{end}}

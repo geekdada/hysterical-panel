@@ -153,6 +153,9 @@ PocketBase 默认不信任这些头，此时所有请求的来源 IP 都是代�
 | GET | `/automatic-emails/{kind}` | 单个 Kind 详情，含 `html` / `text` / `content`；未知 Kind 404 |
 | PUT | `/automatic-emails/{kind}/template` | 保存模板（body `{ subject, html, text, content }`）；未知占位符、被格式拆开的占位符、链接内的占位符均 400 |
 | PATCH | `/automatic-emails/{kind}` | 开关与阈值（body `{ enabled?, threshold_percent? }`）；无模板时启用 400；`threshold_percent` 仅 `low_allowance`，范围 1–99 |
+| GET | `/daily-traffic-report` | 每日流量报告设置：开关、语言、`send_hour`、`time_zone`、`next_send_at`、`auto_disabled_at`、`smtp_enabled`，以及可选的 admin 与已失去资格的已选收件人 |
+| PATCH | `/daily-traffic-report` | 改设置（body `{ enabled?, language?, send_hour?, time_zone?, recipient_ids? }`）；新增的收件人须为 active 且已验证的 admin，开启时至少一位符合条件，否则 400 |
+| POST | `/daily-traffic-report/test` | 把最近 24 个完整小时的报告发给调用者本人（body `{ language, time_zone }`）；SMTP 未启用 503 |
 
 所有返回 node 的接口都已剥除 `api_secret`。
 

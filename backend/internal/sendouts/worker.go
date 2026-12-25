@@ -128,13 +128,16 @@ func (s *Service) deliver(row *core.Record) (string, string) {
 	if user == nil {
 		return status, reason
 	}
-	if !s.app.Settings().SMTP.Enabled {
-		return StatusFailed, ReasonSMTPDisabled
-	}
 	sendout, err := s.app.FindRecordById(SendoutsCollection, row.GetString("sendout"))
 	if err != nil {
 		log.Printf("[sendouts] load sendout for recipient %s: %v", row.Id, err)
 		return StatusFailed, ReasonDeliveryFailed
+	}
+	if sendout.GetString("automatic_kind") == KindDailyTrafficReport && !EligibleAdmin(user) {
+		return StatusSkipped, ReasonNotAdmin
+	}
+	if !s.app.Settings().SMTP.Enabled {
+		return StatusFailed, ReasonSMTPDisabled
 	}
 	row.Set("email", user.Email())
 	if err := s.send(s.message(sendout, user.Email())); err != nil {

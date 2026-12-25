@@ -21,6 +21,7 @@
 - 可选的 OIDC Provider：admin 登记 Connected App 后，其他站点可用面板账号登录（Authorization Code + PKCE，见 ADR-0010）。只发 `sub` / `email` / `email_verified`，不发 Auth String。
 - 可选的 Email Sendout：admin 在面板里写事务邮件，经 PocketBase SMTP 发给一个或全部可用 User；持久化队列、只发一次、失败手动重发，见 ADR-0008。
 - 可选的 Automatic Emails：admin 为 low allowance / allowance exhausted / allowance restored 三种 Kind 各存一份模板并开关，面板每 60s 扫描并经 Email Sendout 队列发给触发状态变化的 User；失败可在 Sendout 历史手动重发，见 ADR-0014。
+- 可选的 Daily Traffic Report（全站一份）：每天在 admin 选定的整点，把最近 24 个完整小时有流量的节点与用户流量前 10 发给选中的 admin；内置中英文模板由后端渲染，经 Email Sendout 队列投递，见 ADR-0017。
 - Resource Links：admin 维护一组对所有已登录 User 可见的有序外链；保存时抓取一次标题与 favicon，点击经公开端点计数后跳转，面板只保存元数据与图标副本。
 - **不做**：支付/账单、节点部署。订阅仅作为节点访问与流量额度门禁，见 `docs/subscriptions.md`。Monitoring 支持基于 Observation 的 Node Monitor（offline / high-traffic）和基于订阅状态的 User Monitor（low allowance / expiring subscription，ADR-0009），共用 Alert 生命周期与自动 Notification；投递异步且只尝试一次，不做重试队列、提醒、确认或审计日志。
 
@@ -138,7 +139,7 @@ hysterical-panel/
 │   ├── Dockerfile / .dockerignore
 │   ├── go.mod / go.sum         module 名为 hysterical-panel
 │   ├── mmdb/                    ipinfo_lite.mmdb（ipmeta 读取）
-│   ├── migrations/             代码式迁移，启动自动应用（1730000001..42）
+│   ├── migrations/             代码式迁移，启动自动应用（1730000001..43）
 │   └── internal/
 │       ├── config/             环境变量（caarlos0/env）+ test
 │       ├── cryptobox/          AES-GCM 加解密节点 secret
@@ -153,6 +154,7 @@ hysterical-panel/
 │       ├── oidc/               OIDC Provider 核心：授权请求、同意、code / token、签名密钥、清理 cron、`oidc rotate-signing-key` CLI
 │       ├── sendouts/           Email Sendout 队列（创建/取消/重发/计数）+ 单 worker 限速投递
 │       ├── automaticemails/    Automatic Email Kind、状态转换判定、模板校验与渲染、扫描服务
+│       ├── trafficreport/      Daily Traffic Report：设置校验、排程、24h 聚合、内置中英文模板渲染与入队
 │       ├── linkmeta/           外链页面标题与 favicon 抓取（体积/重定向/超时上限）+ test
 │       ├── announcements/      公告正文清洗（bluemonday 白名单）、置顶 / 隐藏规则与读者查询 + test
 │       ├── uploads/            通用公开文件（`files` collection）保存与相对路径 + test
@@ -190,6 +192,7 @@ hysterical-panel/
 │           ├── files.go        admin multipart 上传（只对该路由放开 PocketBase 32 MiB 请求体上限）
 │           ├── notification_channels.go 通知 Channel CRUD / 测试 / passkey URL reveal
 │           ├── email_sendouts.go Email Sendout 接口（校验、收件人展开、历史、取消/重发）
+│           ├── daily_traffic_report.go Daily Traffic Report 设置读写 + 给自己发一封
 │           ├── register.go     公开自助注册 + registrationDecision + auth_string 生成
 │           ├── mailer.go       邀请信 / 验证信（PocketBase SMTP，含 link 兜底）
 │           ├── traffic_panel.go admin 全局用量看板（GET /traffic、/traffic/series、/nodes/traffic/summary、/users/traffic/summary）
@@ -279,6 +282,8 @@ hysterical-panel/
 
 `email_sendouts` 另有 `source`（`manual`/`automatic`，必填）与可选 `automatic_kind`；自动邮件的 `language` 为 `bilingual`。`automatic_email_templates`：每个 Kind 一行（迁移 seed 三行），`kind`、`enabled`、`threshold_percent`（`low_allowance` 默认 10，其余 0）、`subject`、`html`、`text`、`content`（json）；Kind 无模板（subject/html/text 任一为空）时不可启用。`automatic_email_states`：每个 User 一行，以 `low` / `exhausted` 布尔值记录上次扫描观察到的状态，用于判定转换。
 
+`daily_traffic_report`（单例，迁移 seed 一条）：`enabled`、`language`（`en`/`zh-cn`，首次保存前为空）、`send_hour`（0–23，默认 9）、`time_zone`（IANA 名称，首次保存前为空）、`recipients`（relation→users，多选，删除 User 时自动移除）、`next_send_at`、`auto_disabled_at`。每 30s 检查一次；到点 5 分钟内仍发送，更晚则跳过、不补发。发送时跳过非 active / 未验证 / 非 admin 的收件人但保留勾选；一个都不剩则关闭并写 `auto_disabled_at`。产生的 Sendout 为 `source=automatic`、`automatic_kind=daily_traffic_report`、`audience=admins`（测试发送为 `single`）；worker 投递与重发时再次检查 admin 身份，不符合则 `skipped` / `not_admin`。
+
 `oidc_clients`：Connected App。`client_id`（unique）、`name`、`secret_hash`（**Hidden**，sha256 hex）、`redirect_uris` / `allowed_scopes`（json）、`refresh_enabled`、`skip_consent`、`enabled`、`created_by`、`last_used_at`。
 `oidc_grants`：User 对 Connected App 的已记住同意（Authorized App）。`user` + `client` 在 `revoked_at = ''` 时唯一，`scopes`、`revoked_at`、`revoke_reason`、`last_used_at`。
 `oidc_auth_requests`（10min）/ `oidc_codes`（60s，单次）/ `oidc_tokens`（`kind` access 10min / refresh 闲置 30 天、最长 90 天，按 `family` 整条撤销）：handle、code、token 都只存 sha256（**Hidden**）。
@@ -337,6 +342,7 @@ hysterical-panel/
 - OIDC 接口均进 OpenAPI：`GET|POST /oidc-clients`、`PATCH|DELETE /oidc-clients/{id}`、`POST /oidc-clients/{id}/rotate-secret` 仅 admin；同意页用的 `GET /oidc/requests/{handle}`、`POST /oidc/requests/{handle}/approve` 要求已登录且通过 `oidc.UserMayUse`，`deny` 只要求已登录；`POST /oidc/requests/{handle}/abort` 公开，持有 handle 即可结束请求（`prompt=none` 回 `login_required`，其余回 `access_denied`），与 `/authorize` 共用每 IP 60 次/分钟额度。这四个同意页接口在提供方关闭时 404。`GET /users/{id}/oidc-grants`、`DELETE /users/{id}/oidc-grants/{grantId}` 走 `requireActiveAdminOrSelf`。见决策 #11。
 - Email Sendout 接口 `GET /email-sendouts/context`、`GET /email-sendouts/eligible-recipients`、`GET|POST /email-sendouts`、`GET /email-sendouts/{id}`、`GET /email-sendouts/{id}/recipients`、`POST /email-sendouts/{id}/cancel|resend` 均仅 admin、进 OpenAPI。创建与重发在 SMTP 未启用时 503；worker 语义见 backend/README.md 与 ADR-0008。
 - Automatic Emails 接口 `GET /automatic-emails`、`GET /automatic-emails/{kind}`、`PUT /automatic-emails/{kind}/template`、`PATCH /automatic-emails/{kind}` 均仅 admin、进 OpenAPI；未知 Kind 404。保存模板时 `ValidateTemplate` 的错误映射为 400；无模板启用、`threshold_percent` 越界（1–99）或用于非 low Kind 均 400。`GET /email-sendouts?source=manual|automatic` 过滤历史，其他值 400，响应带 `source` 与 `automatic_kind`。
+- Daily Traffic Report 接口 `GET|PATCH /daily-traffic-report`、`POST /daily-traffic-report/test` 均仅 admin、进 OpenAPI。PATCH 只能新增符合条件的 admin 为收件人，已保存但失去资格的可以保留；开启时须至少有一位符合条件的收件人，否则 400。只有开启或改时间 / 时区才重算 `next_send_at`。`/test` 按请求里的语言与时区发给调用者本人，不读也不改已保存的设置，SMTP 未启用时 503。
 - `GET /api/panel/config`（公开）回静态字段（`api_url` 来自 `PANEL_BACKEND_URL_BASE`、`frontend_url`、`version`、`passkeys_enabled`）+ **实时**读 `app_settings` 的 `registration_open` / `registration_require_invite` / `invitations_enabled`，供 `/login`、`/register` 渲染入口；`app_name` 实时取 PocketBase `Settings → Application Name`，前端品牌名、徽标首字母与 `<title>` 都用它（`src/lib/use-app-name.ts`，取不到时回退 `m.app_title()`）。迁移 `1730000031` 把 PocketBase 默认的 `Acme` 改为 `Hysterical Panel`，已自定义的名称不动。
 - `live` 接口（用户：`GET /users/{id}/live`；节点：`GET /nodes/{id}/live`）是实时 streams 诊断核心：并发拉可见节点的 `/dump/streams`（5s 超时），把稳定 `user.id` 与全部历史 Auth String 统一归属后，聚合出 `active_streams` / `by_node` / `top_domains`（按 hooked_req_addr 域名聚合）/ `by_connection`（按客户端连接分组）。单节点失败在 `by_node` 标 `error`，不阻塞整体。**不缓存、不入库。** 在线设备数来自 Collector 的最新 `/online` 投影，不属于 live 响应。Top domains 只对已是 IP 字面量的目标做本地 MMDB 查询（`internal/ipmeta`），补 ASN / 国家与 IPv4 的 ipinfo.io 链接，**不做 DNS 解析**。
 

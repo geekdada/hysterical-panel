@@ -1,5 +1,5 @@
 import { Chip } from "@heroui/react";
-import type { AutomaticEmailKind, RecipientStatus } from "~/api/queries";
+import type { AutomaticEmailKind, RecipientStatus, SendoutAutomaticKind } from "~/api/queries";
 import * as m from "~/paraglide/messages.js";
 
 export const AUTOMATIC_EMAIL_KINDS: AutomaticEmailKind[] = [
@@ -12,11 +12,12 @@ export function isAutomaticEmailKind(value: string): value is AutomaticEmailKind
   return (AUTOMATIC_EMAIL_KINDS as string[]).includes(value);
 }
 
-export function automaticKindLabel(kind: AutomaticEmailKind): string {
-  const labels: Record<AutomaticEmailKind, () => string> = {
+export function automaticKindLabel(kind: SendoutAutomaticKind): string {
+  const labels: Record<SendoutAutomaticKind, () => string> = {
     low_allowance: m.automatic_email_kind_low_allowance,
     allowance_exhausted: m.automatic_email_kind_allowance_exhausted,
     allowance_restored: m.automatic_email_kind_allowance_restored,
+    daily_traffic_report: m.traffic_report_title,
   };
   return labels[kind]();
 }
@@ -45,6 +46,7 @@ export function languageLabel(language: string): string {
 }
 
 export function audienceLabel(audience: string): string {
+  if (audience === "admins") return m.email_audience_admins();
   return audience === "all" ? m.email_audience_all() : m.email_audience_single();
 }
 
@@ -68,6 +70,7 @@ export function reasonLabel(reason: string | undefined): string {
     interrupted: m.email_reason_interrupted,
     user_ineligible: m.email_reason_user_ineligible,
     user_deleted: m.email_reason_user_deleted,
+    not_admin: m.email_reason_not_admin,
   };
   return (labels[reason] ?? m.common_unknown)();
 }

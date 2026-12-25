@@ -191,6 +191,11 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 	g.PUT("/automatic-emails/{kind}/template", h.saveAutomaticEmailTemplate).Bind(adminOnly)
 	g.PATCH("/automatic-emails/{kind}", h.updateAutomaticEmail).Bind(adminOnly)
 
+	// daily traffic report (ADR 0017)
+	g.GET("/daily-traffic-report", h.getDailyTrafficReport).Bind(adminOnly)
+	g.PATCH("/daily-traffic-report", h.updateDailyTrafficReport).Bind(adminOnly)
+	g.POST("/daily-traffic-report/test", h.sendDailyTrafficReportTest).Bind(adminOnly)
+
 	// users
 	g.GET("/subscription-types", h.listSubscriptionTypes).Bind(adminOnly)
 	g.POST("/subscription-types", h.createSubscriptionType).Bind(adminOnly)

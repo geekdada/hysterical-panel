@@ -114,6 +114,10 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 		"AutomaticEmailKindDetail":          AutomaticEmailKindDetail{},
 		"AutomaticEmailTemplateRequest":     AutomaticEmailTemplateRequest{},
 		"AutomaticEmailKindUpdateRequest":   AutomaticEmailKindUpdateRequest{},
+		"DailyTrafficReportResponse":        DailyTrafficReportResponse{},
+		"DailyTrafficReportRecipient":       DailyTrafficReportRecipient{},
+		"DailyTrafficReportUpdateRequest":   DailyTrafficReportUpdateRequest{},
+		"DailyTrafficReportTestRequest":     DailyTrafficReportTestRequest{},
 	}
 
 	maps.Copy(schemaDefs, announcementSchemaDefs)
@@ -170,6 +174,9 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 		"AutomaticEmailKindSummary":      {"kind", "enabled", "subject", "has_template", "updated"},
 		"AutomaticEmailKindDetail":       {"kind", "enabled", "subject", "has_template", "updated", "html", "text"},
 		"AutomaticEmailTemplateRequest":  {"subject", "html", "text", "content"},
+		"DailyTrafficReportResponse":     {"smtp_enabled", "enabled", "language", "send_hour", "time_zone", "next_send_at", "auto_disabled_at", "recipients"},
+		"DailyTrafficReportRecipient":    {"id", "email", "eligible", "selected"},
+		"DailyTrafficReportTestRequest":  {"language", "time_zone"},
 		"EmailSendoutRecipient":          {"id", "user_id", "email", "status", "attempts", "queued_at"},
 		"EmailSendoutResendResponse":     {"requeued"},
 		"SettingsResponse":               {"email_sendout_rate_per_minute", "oidc_enabled", "oidc_issuer", "oidc_unavailable_reason"},
@@ -258,16 +265,18 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 	for _, name := range []string{"EmailSendout", "EmailSendoutDetail"} {
 		if s, ok := schemas[name]; ok && s.Value != nil {
 			setEnum(s.Value.Properties, "language", []any{"en", "zh-cn", "bilingual"})
+			setEnum(s.Value.Properties, "audience", []any{"single", "all", "admins"})
 			setEnum(s.Value.Properties, "source", []any{"manual", "automatic"})
-			setEnum(s.Value.Properties, "automatic_kind", []any{"low_allowance", "allowance_exhausted", "allowance_restored"})
+			setEnum(s.Value.Properties, "automatic_kind", []any{"low_allowance", "allowance_exhausted", "allowance_restored", "daily_traffic_report"})
 			setEnum(s.Value.Properties, "status", []any{"sending", "completed", "cancelled"})
 			s.Value.Properties["counts"] = &openapi3.SchemaRef{Ref: "#/components/schemas/EmailSendoutCounts"}
 		}
 	}
 	if s, ok := schemas["EmailSendoutRecipient"]; ok && s.Value != nil {
 		setEnum(s.Value.Properties, "status", []any{"pending", "sending", "sent", "failed", "skipped", "cancelled"})
-		setEnum(s.Value.Properties, "reason", []any{"delivery_failed", "smtp_disabled", "interrupted", "user_ineligible", "user_deleted"})
+		setEnum(s.Value.Properties, "reason", []any{"delivery_failed", "smtp_disabled", "interrupted", "user_ineligible", "user_deleted", "not_admin"})
 	}
+	describeDailyTrafficReportSchemas(schemas)
 	// ── doc skeleton ──────────────────────────────────────────────────────
 	t := &openapi3.T{
 		OpenAPI: "3.1.0",
@@ -2326,6 +2335,7 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 	t.Paths.Set("/api/panel/email-sendouts/{id}/resend", &openapi3.PathItem{Parameters: sendoutIDParams, Post: resendSendout})
 
 	addAutomaticEmailPaths(t, ref, withAuth, notFound, badRequest)
+	addDailyTrafficReportPaths(t, ref, withAuth, badRequest, smtpUnavailable)
 	addAnnouncementPaths(t, announcementPathDeps{ref: ref, withAuth: withAuth, notFound: notFound, badRequest: badRequest})
 
 	return t, nil

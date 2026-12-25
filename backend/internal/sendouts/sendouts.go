@@ -16,9 +16,14 @@ const (
 
 	AudienceSingle = "single"
 	AudienceAll    = "all"
+	// AudienceAdmins is only used by the Daily Traffic Report.
+	AudienceAdmins = "admins"
 
 	SourceManual    = "manual"
 	SourceAutomatic = "automatic"
+
+	// KindDailyTrafficReport marks reports, which only admins may receive.
+	KindDailyTrafficReport = "daily_traffic_report"
 
 	// LanguageBilingual is only used by Automatic Emails; manual Sendouts pick
 	// one of Languages.
@@ -36,6 +41,7 @@ const (
 	ReasonInterrupted    = "interrupted"
 	ReasonUserIneligible = "user_ineligible"
 	ReasonUserDeleted    = "user_deleted"
+	ReasonNotAdmin       = "not_admin"
 
 	SendoutStatusSending   = "sending"
 	SendoutStatusCompleted = "completed"
@@ -55,13 +61,18 @@ const (
 var (
 	Languages         = []string{"en", "zh-cn"}
 	RecipientStatuses = []string{StatusPending, StatusSending, StatusSent, StatusFailed, StatusSkipped, StatusCancelled}
-	Reasons           = []string{ReasonDeliveryFailed, ReasonSMTPDisabled, ReasonInterrupted, ReasonUserIneligible, ReasonUserDeleted}
+	Reasons           = []string{ReasonDeliveryFailed, ReasonSMTPDisabled, ReasonInterrupted, ReasonUserIneligible, ReasonUserDeleted, ReasonNotAdmin}
 )
 
 // Eligible applies the same active + Verified rule that gates panel login and
 // Node Client Auth.
 func Eligible(user *core.Record) bool {
 	return user.GetString("status") == "active" && user.GetBool("verified")
+}
+
+// EligibleAdmin is the stricter rule for mail about the whole panel.
+func EligibleAdmin(user *core.Record) bool {
+	return Eligible(user) && user.GetString("role") == "admin"
 }
 
 func CountEligible(app core.App) (int64, error) {
