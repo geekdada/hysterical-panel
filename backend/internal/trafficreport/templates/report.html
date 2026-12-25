@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta content="width=device-width" name="viewport">
+<title>{{.Title}}</title>
+</head>
+<body style="margin:0;padding:24px 0;background-color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#18181b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background-color:#ffffff;border-radius:8px"><tr><td style="padding:32px 24px">
+<p style="margin:0 0 24px;font-size:14px;font-weight:600">{{.AppName}}</p>
+<h1 style="margin:0 0 4px;font-size:20px;line-height:28px">{{.Title}}</h1>
+<p style="margin:0 0 24px;font-size:13px;line-height:20px;color:#71717a">{{.Period}} {{.PeriodText}}</p>
+<p style="margin:0;font-size:14px;line-height:22px"><strong>{{.Total}} {{bytes .Report.Total.Total}}</strong><br>{{.Upload}} {{bytes .Report.Total.Tx}} · {{.Download}} {{bytes .Report.Total.Rx}}</p>
+{{range $section := .Sections}}
+<h2 style="margin:28px 0 8px;font-size:14px;line-height:20px">{{.Heading}}</h2>
+{{if .Rows}}
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;line-height:18px">
+<thead><tr style="color:#71717a">
+<th align="left" style="padding:6px 8px 6px 0;border-bottom:1px solid #e4e4e7;font-weight:500">{{.NameHeading}}</th>
+<th align="right" style="padding:6px 0 6px 8px;border-bottom:1px solid #e4e4e7;font-weight:500">{{.Total}}</th>
+<th align="right" style="padding:6px 0 6px 8px;border-bottom:1px solid #e4e4e7;font-weight:500">{{.Upload}}</th>
+<th align="right" style="padding:6px 0 6px 8px;border-bottom:1px solid #e4e4e7;font-weight:500">{{.Download}}</th>
+</tr></thead>
+<tbody>
+{{range .Rows}}<tr>
+<td style="padding:6px 8px 6px 0;border-bottom:1px solid #f4f4f5;word-break:break-word">{{.Name}}{{with $section.StateLabel .State}} <span style="color:#71717a">({{.}})</span>{{end}}</td>
+<td align="right" style="padding:6px 0 6px 8px;border-bottom:1px solid #f4f4f5;white-space:nowrap">{{bytes .Total}}</td>
+<td align="right" style="padding:6px 0 6px 8px;border-bottom:1px solid #f4f4f5;white-space:nowrap">{{bytes .Tx}}</td>
+<td align="right" style="padding:6px 0 6px 8px;border-bottom:1px solid #f4f4f5;white-space:nowrap">{{bytes .Rx}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+{{else}}<p style="margin:0;font-size:13px;line-height:20px;color:#71717a">{{.Empty}}</p>
+{{end}}{{end}}
+<hr style="margin:32px 0 16px;border:0;border-top:1px solid #e4e4e7">
+<p style="margin:0 0 4px;font-size:12px;line-height:18px;color:#71717a">{{.Notice}}</p>
+{{with .PanelURL}}<a href="{{.}}" style="font-size:12px;color:#3f3f46;text-decoration:underline">{{$.OpenPanel}}</a>{{end}}
+</td></tr></table>
+</td></tr></table>
+</body>
+</html>

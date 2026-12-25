@@ -463,6 +463,9 @@ type SettingsResponse struct {
 	// empty when it can: backend_url_missing, backend_url_insecure or
 	// frontend_url_missing.
 	OIDCUnavailableReason string `json:"oidc_unavailable_reason"`
+	// PocketBaseAdminURL is PANEL_POCKETBASE_ADMIN_URL, or empty when the
+	// dashboard is served at /_/ on the panel API origin.
+	PocketBaseAdminURL string `json:"pocketbase_admin_url"`
 }
 
 // SettingsUpdateRequest is the body for PATCH /settings (all fields optional).
@@ -560,6 +563,14 @@ type PanelNodeTrafficResponse struct {
 	ByNode []NodeTraffic `json:"by_node"`
 }
 
+// PanelUserTrafficResponse is returned by GET /users/traffic/summary. ByUser
+// holds only the highest-ranked Users, so it may not add up to all Traffic.
+type PanelUserTrafficResponse struct {
+	From   string        `json:"from"`
+	To     string        `json:"to"`
+	ByUser []UserTraffic `json:"by_user"`
+}
+
 // TrafficSummaryResponse is returned by GET /users/{id}/traffic/summary.
 type TrafficSummaryResponse struct {
 	Total  ByteCount     `json:"total"`
@@ -592,7 +603,7 @@ type NodeTraffic struct {
 	Rx   int64   `json:"rx"`
 }
 
-// UserTraffic is a per-user traffic breakdown inside node summary responses.
+// UserTraffic is a per-user traffic breakdown inside summary responses.
 type UserTraffic struct {
 	User UserRef `json:"user"`
 	Tx   int64   `json:"tx"`
@@ -1044,6 +1055,41 @@ type AutomaticEmailTemplateRequest struct {
 type AutomaticEmailKindUpdateRequest struct {
 	Enabled          *bool `json:"enabled,omitempty"`
 	ThresholdPercent *int  `json:"threshold_percent,omitempty"`
+}
+
+// DailyTrafficReportResponse is the report's settings. Language and TimeZone
+// are null until an admin first saves them. Recipients lists every eligible
+// admin plus chosen recipients who are no longer eligible.
+type DailyTrafficReportResponse struct {
+	SMTPEnabled    bool                          `json:"smtp_enabled"`
+	Enabled        bool                          `json:"enabled"`
+	Language       *string                       `json:"language"`
+	SendHour       int                           `json:"send_hour"`
+	TimeZone       *string                       `json:"time_zone"`
+	NextSendAt     *string                       `json:"next_send_at"`
+	AutoDisabledAt *string                       `json:"auto_disabled_at"`
+	Recipients     []DailyTrafficReportRecipient `json:"recipients"`
+}
+
+// DailyTrafficReportRecipient is an admin who is or can be a recipient.
+type DailyTrafficReportRecipient struct {
+	ID       string `json:"id"`
+	Email    string `json:"email"`
+	Eligible bool   `json:"eligible"`
+	Selected bool   `json:"selected"`
+}
+
+type DailyTrafficReportUpdateRequest struct {
+	Enabled      *bool     `json:"enabled,omitempty"`
+	Language     *string   `json:"language,omitempty"`
+	SendHour     *int      `json:"send_hour,omitempty"`
+	TimeZone     *string   `json:"time_zone,omitempty"`
+	RecipientIDs *[]string `json:"recipient_ids,omitempty"`
+}
+
+type DailyTrafficReportTestRequest struct {
+	Language string `json:"language"`
+	TimeZone string `json:"time_zone"`
 }
 
 // AnnouncementSummary is the title-and-time view readers see in lists.

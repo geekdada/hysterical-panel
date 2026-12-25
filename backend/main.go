@@ -26,6 +26,7 @@ import (
 	"hysterical-panel/internal/oidc"
 	"hysterical-panel/internal/panelserve"
 	"hysterical-panel/internal/sendouts"
+	"hysterical-panel/internal/trafficreport"
 	"hysterical-panel/internal/version"
 )
 
@@ -100,6 +101,11 @@ func main() {
 			return err
 		}
 
+		pocketBaseAdminURL, err := cfg.PocketBaseAdminURL()
+		if err != nil {
+			return err
+		}
+
 		passkeyConfig, err := cfg.WebAuthn()
 		if err != nil {
 			return err
@@ -116,6 +122,7 @@ func main() {
 		monitorService.BindHooks()
 		sendoutService := sendouts.New(app)
 		automaticEmails := automaticemails.New(app, sendoutService, frontendURL)
+		trafficReport := trafficreport.New(app, sendoutService, frontendURL)
 
 		// register custom panel routes
 		handlers := api.Register(se, app, box, ipLookup, passkeys, monitorService, sendoutService, api.PanelConfigResponse{
@@ -124,6 +131,7 @@ func main() {
 			PasskeysEnabled: passkeyConfig.Enabled,
 			Version:         version.Version,
 		})
+		handlers.SetPocketBaseAdminURL(pocketBaseAdminURL)
 
 		// start the background traffic collector
 		ctx, cancel := context.WithCancel(context.Background())
@@ -133,6 +141,7 @@ func main() {
 		monitorService.Start(ctx)
 		sendoutService.Start(ctx)
 		automaticEmails.Start(ctx)
+		trafficReport.Start(ctx)
 		oidc.ScheduleCleanup(app)
 
 		// stop the collector when the app terminates

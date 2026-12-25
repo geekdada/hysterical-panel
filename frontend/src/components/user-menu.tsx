@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Button, Dropdown, Label, Separator } from "@heroui/react";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@gravity-ui/icons";
 import type { Key } from "react";
 import { clearAuth, type Auth } from "~/api/auth";
+import { settingsQueryOptions } from "~/api/queries";
 import { LocaleToggle } from "~/components/locale-toggle";
 import { ThemeToggle } from "~/components/theme-toggle";
 import { defaultUsersListSearch } from "~/lib/users-list-search";
@@ -20,8 +22,7 @@ import * as m from "~/paraglide/messages.js";
 
 export function UserMenu({ auth }: { auth: Auth }) {
   const navigate = useNavigate();
-  const origin = usePanelApiOrigin();
-  const showPbAdmin = auth.user.role === "admin" && origin.length > 0;
+  const pbAdminUrl = usePocketBaseAdminUrl(auth.user.role === "admin");
   const initial = auth.user.email.trim().charAt(0).toUpperCase() || "U";
   const roleLabel = auth.user.role === "admin" ? m.role_admin() : m.role_user();
   const itemClass =
@@ -36,7 +37,7 @@ export function UserMenu({ auth }: { auth: Auth }) {
       return;
     }
     if (key === "pb-admin") {
-      window.open(`${origin}/_/`, "_blank", "noopener,noreferrer");
+      window.open(pbAdminUrl, "_blank", "noopener,noreferrer");
       return;
     }
     if (key === "users") {
@@ -95,7 +96,7 @@ export function UserMenu({ auth }: { auth: Auth }) {
             <Person className={iconClass} aria-hidden />
             <Label className="truncate">{m.nav_your_account()}</Label>
           </Dropdown.Item>
-          {showPbAdmin && (
+          {pbAdminUrl && (
             <Dropdown.Item id="pb-admin" textValue={m.nav_pb_admin()} className={itemClass}>
               <ShieldCheck className={iconClass} aria-hidden />
               <Label className="truncate">{m.nav_pb_admin()}</Label>
@@ -149,6 +150,14 @@ export function UserMenu({ auth }: { auth: Auth }) {
       </Dropdown.Popover>
     </Dropdown>
   );
+}
+
+// Empty until known, so the menu never links to an address the deployment replaced.
+function usePocketBaseAdminUrl(isAdmin: boolean): string {
+  const origin = usePanelApiOrigin();
+  const settingsQuery = useQuery({ ...settingsQueryOptions(), enabled: isAdmin });
+  if (settingsQuery.isPending) return "";
+  return settingsQuery.data?.pocketbase_admin_url || (origin && `${origin}/_/`);
 }
 
 function AvatarInitial({ value }: { value: string }) {

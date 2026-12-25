@@ -34,6 +34,7 @@ make serve     # 或: go run . serve
 | `PANEL_MASTER_KEY` | 是 | 节点 `api_secret` 与 OIDC 签名私钥的 AES-GCM 主密钥 |
 | `PANEL_FRONTEND_URL_BASE` | 否 | 面板 UI 的 CORS 来源（`http://` 或 `https://`，不含路径）；未设置则允许 `*` |
 | `PANEL_BACKEND_URL_BASE` | 否 | 后端公开地址，经 `GET /api/panel/config` 回给前端；OIDC issuer 也由它派生 |
+| `PANEL_POCKETBASE_ADMIN_URL` | 否 | 用户菜单「PocketBase 管理」打开的地址，用于公网访问不到 `/_/` 的部署；填完整 URL（如 `http://10.0.0.5:8090/_/`），原样打开。未设置则用后端公开地址的 `/_/`。只经仅 admin 的 `GET /settings` 返回，不出现在公开的 `/config` |
 | `PANEL_CORS_MAX_AGE` | 否 | 预检 `Access-Control-Max-Age`（秒），默认 `7200`；`0` 表示不发送 |
 | `PB_DATA_DIR` | 否 | PocketBase 数据目录，默认 `./pb_data`；CLI `--dir` 优先级更高 |
 | `MMDB_DIR` | 否 | IP 元数据 MMDB 目录，默认 `./mmdb`，需包含 `ipinfo_lite.mmdb` |
@@ -87,6 +88,7 @@ PocketBase 默认不信任这些头，此时所有请求的来源 IP 都是代�
 | POST | `/nodes/{id}/test` | 立即验证连通性 |
 | GET | `/nodes/{id}/current-speed` | 节点当前速度与速度最高的 10 个用户（只列非零项，按 tx+rx 降序） |
 | GET | `/traffic` | 全局流量汇总（admin）；必填 `from` / `to`（UTC 日桶，含首尾，与 series 同格式） |
+| GET | `/users/traffic/summary` | 跨全部节点流量最高的 10 个用户（admin）；必填 `from` / `to`（UTC），`sort=total\|tx\|rx`（默认 `total`，降序，其他值 400），不返回零流量用户 |
 | GET | `/users` | 分页列表；`?page=1&per_page=25&search=&sort=created`（search 对 email/remark/role/status 子串匹配，auth_string 仅完整相等）→ `{ items, total, page, per_page }`；每个 item 附 `current_subscription`（覆盖当前时刻的授予，无则 `null`），终身 `used_tx` / `used_rx` 只对未授予过订阅的旧豁免用户返回（其余为 `null`）。`sort=[-]subscription_used|subscription_tx|subscription_rx` 按当前窗口用量排序，无当前订阅的用户无论升降序都排在最后（按创建时间） |
 | GET | `/users/stats` | 用户总数与 active 数 `{ total, active }` |
 | POST | `/users` | 新建（email+password+auth_string） |
@@ -152,6 +154,9 @@ PocketBase 默认不信任这些头，此时所有请求的来源 IP 都是代�
 | GET | `/automatic-emails/{kind}` | 单个 Kind 详情，含 `html` / `text` / `content`；未知 Kind 404 |
 | PUT | `/automatic-emails/{kind}/template` | 保存模板（body `{ subject, html, text, content }`）；未知占位符、被格式拆开的占位符、链接内的占位符均 400 |
 | PATCH | `/automatic-emails/{kind}` | 开关与阈值（body `{ enabled?, threshold_percent? }`）；无模板时启用 400；`threshold_percent` 仅 `low_allowance`，范围 1–99 |
+| GET | `/daily-traffic-report` | 每日流量报告设置：开关、语言、`send_hour`、`time_zone`、`next_send_at`、`auto_disabled_at`、`smtp_enabled`，以及可选的 admin 与已失去资格的已选收件人 |
+| PATCH | `/daily-traffic-report` | 改设置（body `{ enabled?, language?, send_hour?, time_zone?, recipient_ids? }`）；新增的收件人须为 active 且已验证的 admin，开启时至少一位符合条件，否则 400 |
+| POST | `/daily-traffic-report/test` | 把最近 24 个完整小时的报告发给调用者本人（body `{ language, time_zone }`）；SMTP 未启用 503 |
 
 所有返回 node 的接口都已剥除 `api_secret`。
 
@@ -267,6 +272,8 @@ auth:
 ```
 
 该路由**不**进 `openapi.json`：它由 Hysteria 节点调用，不是前端 client 的一部分。
+
+排查鉴权失败：两个回调都把原始请求体（最多 2000 字节）写进 PocketBase 后台 `/_/` 请求日志的 `data.meta.body`。里面有客户端使用的凭据，包括仍有效的，请像保护数据库一样保护日志。AnyTLS 发送的是 `hex(sha256(password))`，可用 `printf %s '<password>' | shasum -a 256` 比对。
 
 ### anytls 回调 `POST /api/anytls/auth`（供 anytls 节点调用）
 

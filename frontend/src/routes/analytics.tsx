@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  functionalUpdate,
   getCoreRowModel,
   getSortedRowModel,
   useReactTable,
@@ -10,7 +11,12 @@ import {
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { requireAdmin } from "~/api/guards";
 import type { components } from "~/api/schema";
-import { analyticsOverviewQueryOptions, queryErrorMessage } from "~/api/queries";
+import {
+  analyticsOverviewQueryOptions,
+  analyticsTopUsersQueryOptions,
+  queryErrorMessage,
+  type UserTrafficSort,
+} from "~/api/queries";
 import { markResponsePrivate } from "~/api/ssr";
 import { TrafficRangePicker } from "~/components/traffic-range-picker";
 import { TrafficChart } from "~/components/traffic";
@@ -19,6 +25,7 @@ import {
   granularityForLocalRange,
   toTrafficRangeQuery,
   type LocalDateRange,
+  type TrafficRangeQuery,
 } from "~/lib/traffic-range";
 import { FALLBACK_TIME_ZONE } from "~/lib/timezone";
 import {
@@ -30,6 +37,7 @@ import {
   SortableTh,
   TableSkeleton,
   Td,
+  Th,
 } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import { breadcrumbStaticData } from "~/lib/breadcrumb-meta";
@@ -38,6 +46,9 @@ import { formatBytes, formatLocaleDateTime } from "~/lib/format";
 import { useActiveTimeZone } from "~/lib/use-timezone";
 import * as m from "~/paraglide/messages.js";
 
+type UserTraffic = NonNullable<
+  components["schemas"]["PanelUserTrafficResponse"]["by_user"]
+>[number];
 type TrafficSeries = components["schemas"]["TrafficSeriesResponse"];
 type PanelNodeTraffic = components["schemas"]["PanelNodeTrafficResponse"];
 type NodeBreakdownRow = NonNullable<PanelNodeTraffic["by_node"]>[number] & {
@@ -56,6 +67,7 @@ export const Route = createFileRoute("/analytics")({
     const range = toTrafficRangeQuery(defaultLocalTrafficRange(tz), tz);
     await Promise.allSettled([
       context.queryClient.ensureQueryData(analyticsOverviewQueryOptions(range)),
+      context.queryClient.ensureQueryData(analyticsTopUsersQueryOptions(range, "total")),
     ]);
   },
   component: AnalyticsPage,
@@ -103,8 +115,7 @@ function AnalyticsPage() {
         <ErrorAlert key={error.key} message={error.message} className="mb-4" />
       ))}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <h2 className="shrink-0 text-[13px] font-semibold text-foreground">{m.common_traffic()}</h2>
+      <div className="flex sm:justify-end">
         <div className="min-w-0 w-full sm:w-auto">
           <TrafficRangePicker value={trafficRange} onChange={setTrafficRange} />
         </div>
@@ -122,6 +133,8 @@ function AnalyticsPage() {
         error={rangeError}
         rows={nodeTraffic?.by_node ?? []}
       />
+
+      <TopUsersSection range={trafficQuery} />
     </PageShell>
   );
 }
@@ -310,6 +323,123 @@ function NodeBreakdownTable({ rows }: { rows: NonNullable<PanelNodeTraffic["by_n
                 </Td>
                 <Td className="whitespace-nowrap text-right font-mono text-xs tabular-nums">
                   <span className="text-muted">↓</span> {formatBytes(rx ?? 0)}
+                </Td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function TopUsersSection({ range }: { range: TrafficRangeQuery }) {
+  const [sort, setSort] = useState<UserTrafficSort>("total");
+  const topUsersQuery = useQuery(analyticsTopUsersQueryOptions(range, sort));
+  const rows = topUsersQuery.data?.by_user ?? [];
+
+  return (
+    <Section title={m.analytics_section_top_users()}>
+      {topUsersQuery.error ? (
+        <PanelMessage>{queryErrorMessage(topUsersQuery.error)}</PanelMessage>
+      ) : topUsersQuery.isPending ? (
+        <TableSkeleton rows={4} />
+      ) : rows.length === 0 ? (
+        <PanelMessage>{m.analytics_no_user_traffic()}</PanelMessage>
+      ) : (
+        <TopUsersTable
+          rows={rows}
+          sort={sort}
+          onSortChange={setSort}
+          updating={topUsersQuery.isPlaceholderData}
+        />
+      )}
+    </Section>
+  );
+}
+
+const topUsersColumns: ColumnDef<UserTraffic>[] = [
+  { accessorFn: (row) => (row.tx ?? 0) + (row.rx ?? 0), id: "total" },
+  { accessorKey: "tx", id: "tx" },
+  { accessorKey: "rx", id: "rx" },
+];
+
+function TopUsersTable({
+  onSortChange,
+  rows,
+  sort,
+  updating,
+}: {
+  onSortChange: (sort: UserTrafficSort) => void;
+  rows: UserTraffic[];
+  sort: UserTrafficSort;
+  updating: boolean;
+}) {
+  const sorting = useMemo<SortingState>(() => [{ id: sort, desc: true }], [sort]);
+  const table = useReactTable({
+    columns: topUsersColumns,
+    data: rows,
+    enableMultiSort: false,
+    enableSortingRemoval: false,
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (row, index) => row.user?.id || String(index),
+    // The backend ranks every user, so each column needs its own request.
+    manualSorting: true,
+    // A top 10 is always highest first, so only the column can change.
+    onSortingChange: (updater) => {
+      const [next] = functionalUpdate(updater, sorting);
+      if (next) onSortChange(next.id as UserTrafficSort);
+    },
+    state: { sorting },
+  });
+
+  return (
+    <div className="overflow-x-auto" aria-busy={updating}>
+      <table className="w-full border-collapse text-[13px]">
+        <thead>
+          <tr className="border-b border-border bg-surface-secondary text-left">
+            <Th>{m.analytics_th_user()}</Th>
+            <SortableTh column={table.getColumn("total")!} align="right" className="text-right">
+              {m.common_th_total()}
+            </SortableTh>
+            <SortableTh column={table.getColumn("tx")!} align="right" className="text-right">
+              {m.common_th_tx()}
+            </SortableTh>
+            <SortableTh column={table.getColumn("rx")!} align="right" className="text-right">
+              {m.common_th_rx()}
+            </SortableTh>
+          </tr>
+        </thead>
+        <tbody
+          className={cn(
+            "divide-y divide-separator transition-opacity duration-150",
+            updating && "opacity-60"
+          )}
+        >
+          {table.getRowModel().rows.map((row) => {
+            const { rx = 0, tx = 0, user } = row.original;
+            return (
+              <tr
+                key={row.id}
+                className="transition-colors duration-150 hover:bg-surface-secondary"
+              >
+                <Td>
+                  <Link
+                    to="/users/$userId"
+                    params={{ userId: user?.id ?? "" }}
+                    className="block max-w-[280px] truncate rounded-sm font-medium underline-offset-2 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    {user?.email || m.common_unknown()}
+                  </Link>
+                </Td>
+                <Td className="whitespace-nowrap text-right font-mono text-xs tabular-nums">
+                  {formatBytes(tx + rx)}
+                </Td>
+                <Td className="whitespace-nowrap text-right font-mono text-xs tabular-nums">
+                  <span className="text-muted">↑</span> {formatBytes(tx)}
+                </Td>
+                <Td className="whitespace-nowrap text-right font-mono text-xs tabular-nums">
+                  <span className="text-muted">↓</span> {formatBytes(rx)}
                 </Td>
               </tr>
             );

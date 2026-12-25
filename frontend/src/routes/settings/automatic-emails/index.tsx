@@ -4,6 +4,7 @@ import { Alert, Description, Label, NumberField, Switch } from "@heroui/react";
 import { Pencil } from "@gravity-ui/icons";
 import {
   automaticEmailsQueryOptions,
+  dailyTrafficReportQueryOptions,
   queryErrorMessage,
   useAutomaticEmails,
   useUpdateAutomaticEmailKind,
@@ -16,6 +17,7 @@ import {
   automaticKindLabel,
   isAutomaticEmailKind,
 } from "~/components/email-sendouts";
+import { DailyTrafficReportSection } from "~/components/daily-traffic-report";
 import { BrandLink, ErrorAlert, PageShell, Section, TableSkeleton } from "~/components/ui";
 import { UserMenu } from "~/components/user-menu";
 import * as m from "~/paraglide/messages.js";
@@ -29,7 +31,10 @@ type KindSummary = AutomaticEmailsResponse["kinds"][number] & { kind: AutomaticE
 export const Route = createFileRoute("/settings/automatic-emails/")({
   loader: ({ context }) => {
     markResponsePrivate();
-    return context.queryClient.ensureQueryData(automaticEmailsQueryOptions());
+    return Promise.all([
+      context.queryClient.ensureQueryData(automaticEmailsQueryOptions()),
+      context.queryClient.ensureQueryData(dailyTrafficReportQueryOptions()),
+    ]);
   },
   component: AutomaticEmailsPage,
 });
@@ -74,6 +79,8 @@ function AutomaticEmailsPage() {
           </div>
         )}
       </Section>
+
+      <DailyTrafficReportSection />
     </PageShell>
   );
 }

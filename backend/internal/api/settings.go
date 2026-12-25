@@ -105,6 +105,7 @@ func (h *Handlers) settingsResponse(s settings) SettingsResponse {
 		OIDCEnabled:               s.OIDCEnabled,
 		OIDCIssuer:                issuer,
 		OIDCUnavailableReason:     reason,
+		PocketBaseAdminURL:        h.pocketBaseAdminURL,
 	}
 }
 

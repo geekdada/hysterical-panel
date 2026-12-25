@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/mailer"
 )
 
@@ -196,5 +197,34 @@ func TestProcessNextSkipsCancelledRow(t *testing.T) {
 	row := recipientsOf(t, s.app, sendout.Id)[0]
 	if row.GetString("status") != StatusCancelled {
 		t.Fatalf("row status = %q, want cancelled", row.GetString("status"))
+	}
+}
+
+func TestProcessNextSkipsReportForDemotedAdmin(t *testing.T) {
+	s, sent := newTestService(t, nil)
+	admin := newTestUser(t, s.app, "admin@example.com", "active", true)
+	admin.Set("role", "admin")
+	demoted := newTestUser(t, s.app, "demoted@example.com", "active", true)
+	if err := s.app.Save(admin); err != nil {
+		t.Fatal(err)
+	}
+	draft := testDraft()
+	draft.Audience, draft.Source, draft.AutomaticKind = AudienceAdmins, SourceAutomatic, KindDailyTrafficReport
+	sendout, err := Create(s.app, draft, []*core.Record{admin, demoted}, nil, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := s.ProcessNext(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(*sent) != 1 || (*sent)[0].To[0].Address != "admin@example.com" {
+		t.Fatalf("sent = %d messages, want one to the admin", len(*sent))
+	}
+	for _, row := range recipientsOf(t, s.app, sendout.Id) {
+		if row.GetString("user") == demoted.Id && (row.GetString("status") != StatusSkipped || row.GetString("reason") != ReasonNotAdmin) {
+			t.Fatalf("demoted recipient = %s/%s, want skipped/not_admin", row.GetString("status"), row.GetString("reason"))
+		}
 	}
 }

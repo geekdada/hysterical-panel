@@ -38,6 +38,15 @@ type Handlers struct {
 	sendoutQueue  sendoutNotifier
 	publicConfig  PanelConfigResponse
 	cache         *panelCache
+
+	pocketBaseAdminURL string
+}
+
+// SetPocketBaseAdminURL overrides where admins open the PocketBase dashboard.
+// Only GET/PATCH /settings returns it, because the address may be internal and
+// /config is public.
+func (h *Handlers) SetPocketBaseAdminURL(url string) {
+	h.pocketBaseAdminURL = url
 }
 
 func (h *Handlers) cacheNow() time.Time {
@@ -85,6 +94,7 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 	g.GET("/traffic", h.panelTraffic).Bind(adminOnly)
 	g.GET("/traffic/series", h.panelTrafficSeries).Bind(adminOnly)
 	g.GET("/nodes/traffic/summary", h.panelNodeTrafficSummary).Bind(adminOnly)
+	g.GET("/users/traffic/summary", h.panelUserTrafficSummary).Bind(adminOnly)
 
 	// database management
 	g.GET("/database/stats", h.databaseStats).Bind(adminOnly)
@@ -189,6 +199,11 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 	g.GET("/automatic-emails/{kind}", h.getAutomaticEmail).Bind(adminOnly)
 	g.PUT("/automatic-emails/{kind}/template", h.saveAutomaticEmailTemplate).Bind(adminOnly)
 	g.PATCH("/automatic-emails/{kind}", h.updateAutomaticEmail).Bind(adminOnly)
+
+	// daily traffic report (ADR 0017)
+	g.GET("/daily-traffic-report", h.getDailyTrafficReport).Bind(adminOnly)
+	g.PATCH("/daily-traffic-report", h.updateDailyTrafficReport).Bind(adminOnly)
+	g.POST("/daily-traffic-report/test", h.sendDailyTrafficReportTest).Bind(adminOnly)
 
 	// users
 	g.GET("/subscription-types", h.listSubscriptionTypes).Bind(adminOnly)

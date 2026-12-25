@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  partialMatchKey,
   queryOptions,
   useMutation,
   useQuery,
@@ -60,6 +61,7 @@ type NodeCurrentSpeed = components["schemas"]["NodeCurrentSpeedResponse"];
 type UserCurrentSpeed = components["schemas"]["UserCurrentSpeedResponse"];
 type PanelConfig = components["schemas"]["PanelConfigResponse"];
 type PanelNodeTraffic = components["schemas"]["PanelNodeTrafficResponse"];
+type PanelUserTraffic = components["schemas"]["PanelUserTrafficResponse"];
 type PanelTraffic = components["schemas"]["PanelTrafficResponse"];
 type PanelUser = components["schemas"]["PanelUser"];
 type UserDetail = components["schemas"]["UserDetail"];
@@ -111,7 +113,12 @@ type AutomaticEmailsResponse = components["schemas"]["AutomaticEmailsResponse"];
 type AutomaticEmailDetail = components["schemas"]["AutomaticEmailKindDetail"];
 type AutomaticEmailTemplateRequest = components["schemas"]["AutomaticEmailTemplateRequest"];
 type AutomaticEmailKindUpdateRequest = components["schemas"]["AutomaticEmailKindUpdateRequest"];
-export type AutomaticEmailKind = NonNullable<EmailSendout["automatic_kind"]>;
+export type SendoutAutomaticKind = NonNullable<EmailSendout["automatic_kind"]>;
+// Kinds with an editable template. The Daily Traffic Report has a fixed one.
+export type AutomaticEmailKind = Exclude<SendoutAutomaticKind, "daily_traffic_report">;
+export type DailyTrafficReport = components["schemas"]["DailyTrafficReportResponse"];
+type DailyTrafficReportUpdateRequest = components["schemas"]["DailyTrafficReportUpdateRequest"];
+type DailyTrafficReportTestRequest = components["schemas"]["DailyTrafficReportTestRequest"];
 export type EmailSendoutSource = EmailSendout["source"];
 type RecipientStatus = NonNullable<EmailSendoutRecipient["status"]>;
 
@@ -208,6 +215,8 @@ export type AnalyticsOverviewData = {
   series: TrafficSeries | null;
 };
 
+export type UserTrafficSort = "total" | "tx" | "rx";
+
 export type { UserListResponse, UserStatsResponse };
 
 export const queryKeys = {
@@ -221,6 +230,10 @@ export const queryKeys = {
       range?.from ?? "",
       range?.to ?? "",
     ] as const,
+  analyticsTopUsersRange: (range: TrafficRangeQuery) =>
+    [...queryKeys.analyticsBase(), "top-users", range.from, range.to] as const,
+  analyticsTopUsers: (range: TrafficRangeQuery, sort: UserTrafficSort) =>
+    [...queryKeys.analyticsTopUsersRange(range), sort] as const,
   config: () => [...queryKeys.all, "config"] as const,
   loginMethods: () => [...queryKeys.all, "login-methods"] as const,
   userOAuthLinks: (userId: string) => [...queryKeys.all, "users", userId, "oauth-links"] as const,
@@ -262,6 +275,7 @@ export const queryKeys = {
     [...queryKeys.emailSendouts(), "source", source] as const,
   automaticEmails: () => [...queryKeys.all, "automatic-emails"] as const,
   automaticEmail: (kind: AutomaticEmailKind) => [...queryKeys.automaticEmails(), kind] as const,
+  dailyTrafficReport: () => [...queryKeys.all, "daily-traffic-report"] as const,
   emailSendoutContext: () => [...queryKeys.emailSendouts(), "context"] as const,
   emailSendoutCandidates: (search: string) =>
     [...queryKeys.emailSendouts(), "candidates", search] as const,
@@ -602,6 +616,24 @@ export function analyticsOverviewQueryOptions(range: TrafficRangeQuery) {
   return queryOptions({
     queryKey: queryKeys.analyticsOverview(range),
     queryFn: () => fetchAnalyticsOverview(range),
+  });
+}
+
+export function analyticsTopUsersQueryOptions(range: TrafficRangeQuery, sort: UserTrafficSort) {
+  return queryOptions({
+    queryKey: queryKeys.analyticsTopUsers(range, sort),
+    queryFn: () =>
+      apiRequest<PanelUserTraffic>(
+        apiClient.GET("/api/panel/users/traffic/summary", {
+          params: { query: { from: range.from, sort, to: range.to } },
+        })
+      ),
+    // Rows stay visible while re-sorting. Rows from another range would be wrong.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery &&
+      partialMatchKey(previousQuery.queryKey, queryKeys.analyticsTopUsersRange(range))
+        ? previous
+        : undefined,
   });
 }
 
@@ -1489,6 +1521,31 @@ export function useSaveAutomaticEmailTemplate(kind: AutomaticEmailKind) {
 
 export function useUpdateAutomaticEmailKind(kind: AutomaticEmailKind) {
   return useAutomaticEmailMutation(kind, updateAutomaticEmailKind);
+}
+
+export function dailyTrafficReportQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.dailyTrafficReport(),
+    queryFn: () => apiRequest<DailyTrafficReport>(apiClient.GET("/api/panel/daily-traffic-report")),
+  });
+}
+
+export function useUpdateDailyTrafficReport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DailyTrafficReportUpdateRequest) =>
+      apiRequest<DailyTrafficReport>(apiClient.PATCH("/api/panel/daily-traffic-report", { body })),
+    onSuccess: (saved) => queryClient.setQueryData(queryKeys.dailyTrafficReport(), saved),
+  });
+}
+
+export function useSendDailyTrafficReportTest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DailyTrafficReportTestRequest) =>
+      apiRequest<EmailSendout>(apiClient.POST("/api/panel/daily-traffic-report/test", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.emailSendouts() }),
+  });
 }
 
 export function fetchMonitors(): Promise<Monitor[]> {
