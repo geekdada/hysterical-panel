@@ -19,9 +19,9 @@ var managementAnnouncementSchemaDefs = map[string]any{
 
 var managementAnnouncementRequiredFields = map[string][]string{
 	"ManagedAnnouncement":                 {"id", "title", "pinned", "hidden", "created", "updated"},
-	"ManagementAnnouncement":              {"id", "title", "pinned", "hidden", "created", "updated", "html"},
+	"ManagementAnnouncement":              {"id", "title", "pinned", "hidden", "created", "updated", "html", "markdown"},
 	"ManagementAnnouncementListResponse":  {"items", "total", "page", "per_page"},
-	"ManagementAnnouncementCreateRequest": {"title", "html"},
+	"ManagementAnnouncementCreateRequest": {"title"},
 	"ManagementFile":                      {"id", "name", "mime", "size", "path", "created"},
 	"ManagementFileListResponse":          {"items", "total", "page", "per_page"},
 	"ManagementFileUpdateRequest":         {"name"},
@@ -44,7 +44,8 @@ var (
 			Created: "2026-06-01 08:35:00.000Z",
 			Updated: "2026-06-01 08:35:00.000Z",
 		},
-		HTML: `<p>Tokyo 1 is offline from 02:00 to 03:00 UTC.</p><img src="` + exampleManagementFile.Path + `">`,
+		HTML:     `<p><strong>Tokyo 1</strong> is offline from 02:00 to 03:00 UTC.</p><img src="` + exampleManagementFile.Path + `" width="300">`,
+		Markdown: "**Tokyo 1** is offline from 02:00 to 03:00 UTC.\n\n<img src=\"" + exampleManagementFile.Path + `" width="300">`,
 	}
 )
 
@@ -72,7 +73,7 @@ func managementAnnouncementOperations() []mgmtOperation {
 			method: http.MethodGet, path: "/api/mgmt/announcements", id: "mgmtListAnnouncements", tag: "Announcements",
 			summary: "List announcements",
 			description: `List every announcement, hidden ones included, newest first.
-- Items leave out html. Get a single announcement to read it.`,
+- Items leave out html and markdown. Get a single announcement to read them.`,
 			params: managementPageParams(),
 			status: http.StatusOK, successDesc: "One page of announcements",
 			successSchema: schemaRef("ManagementAnnouncementListResponse"),
@@ -85,45 +86,55 @@ func managementAnnouncementOperations() []mgmtOperation {
 			method: http.MethodPost, path: "/api/mgmt/announcements", id: "mgmtCreateAnnouncement", tag: "Announcements",
 			summary: "Publish an announcement",
 			description: `Publish an announcement. Users can read it right away unless hidden is true.
-- title holds up to 200 characters. html holds up to 256 KiB and needs some text or an image.
-- Allowed elements are p, br, h2, h3, strong, em, s, code, pre, blockquote, ul, ol, li, hr, a and img. Other markup is removed without an error, so check html in the response.
-- An img src must be the path of an uploaded file. Images hosted elsewhere are removed.
-- An a href takes http, https and mailto links, or the path of an uploaded file. Add ?download=1 to the path to make the browser download it.
+- title holds up to 200 characters.
+- Send the body as either markdown or html, not both. It holds up to 256 KiB and needs some text or an image.
+- Allowed elements are p, br, h2, h3, strong, em, s, code, pre, blockquote, ul, ol, li, hr, a and img. Other markup is removed without an error, so check the response.
+- markdown is CommonMark with ~~strikethrough~~ and may contain the allowed elements as HTML tags. A level 1 heading becomes h2, and levels 4 to 6 become h3. Tables and task lists are not supported.
+- Images must be uploaded files, addressed by path. Images hosted elsewhere are removed.
+- Set an image width with a tag, such as <img src="PATH" width="300">, because Markdown has no syntax for it. When the tag is on its own line, leave a blank line after it.
+- Links take http, https and mailto links, or the path of an uploaded file. Add ?download=1 to the path to make the browser download it.
 - A hidden announcement cannot be pinned.
 - Creating is not idempotent: a repeated request publishes a second announcement. After an unknown outcome, list the announcements before retrying.`,
 			bodySchema: "ManagementAnnouncementCreateRequest",
 			bodyExample: ManagementAnnouncementCreateRequest{
-				Title: exampleManagementAnnouncement.Title, HTML: exampleManagementAnnouncement.HTML, Pinned: true,
+				Title: exampleManagementAnnouncement.Title, Markdown: &exampleManagementAnnouncement.Markdown, Pinned: true,
 			},
 			status: http.StatusCreated, successDesc: "The announcement as saved",
 			successSchema: schemaRef("ManagementAnnouncement"), successExample: exampleManagementAnnouncement,
-			errors: []mgmtError{{400, "title or html is missing, empty or too long, or both pinned and hidden are true"}},
+			errors: []mgmtError{{400, "The title or body is missing, empty or too long, both markdown and html were sent, or both pinned and hidden are true"}},
 		},
 		{
 			method: http.MethodGet, path: "/api/mgmt/announcements/{id}", id: "mgmtGetAnnouncement", tag: "Announcements",
-			summary:     "Get an announcement",
-			description: "Read a single announcement with its html, hidden or not.",
-			params:      openapi3.Parameters{announcementID},
-			status:      http.StatusOK, successDesc: "The announcement",
+			summary: "Get an announcement",
+			description: `Read a single announcement, hidden or not.
+- html is the stored body. markdown is the same body converted for editing, including when it was written in the panel.
+- markdown keeps HTML tags for what Markdown cannot express, such as image widths and the file names of downloads.`,
+			params: openapi3.Parameters{announcementID},
+			status: http.StatusOK, successDesc: "The announcement",
 			successSchema: schemaRef("ManagementAnnouncement"), successExample: exampleManagementAnnouncement,
 			errors: []mgmtError{announcementNotFound},
 		},
 		{
 			method: http.MethodPatch, path: "/api/mgmt/announcements/{id}", id: "mgmtUpdateAnnouncement", tag: "Announcements",
 			summary: "Edit, pin or hide an announcement",
-			description: `Change any of title, html, pinned and hidden. Omitted fields keep their values.
-- html follows the same rules as when publishing and replaces the whole body.
+			description: `Change any of title, markdown, html, pinned and hidden. Omitted fields keep their values.
+- markdown or html replaces the whole body and follows the same rules as when publishing. To edit a body, get the announcement, change its markdown and send all of it back.
+- Keep the HTML tags in markdown that you do not mean to change. Turning an img tag into ![]() loses its width.
+- Send expected_updated with the updated value you read to avoid overwriting a newer edit. If the announcement has changed since, nothing is saved and the API returns 409.
 - Hiding an announcement also unpins it. Showing it again does not pin it again.
 - The publish time does not change.`,
-			params:      openapi3.Parameters{announcementID},
-			bodySchema:  "ManagementAnnouncementUpdateRequest",
-			bodyExample: ManagementAnnouncementUpdateRequest{Pinned: boolPtr(true)},
-			status:      http.StatusOK, successDesc: "The announcement as saved",
+			params:     openapi3.Parameters{announcementID},
+			bodySchema: "ManagementAnnouncementUpdateRequest",
+			bodyExample: ManagementAnnouncementUpdateRequest{
+				Markdown:        &exampleManagementAnnouncement.Markdown,
+				ExpectedUpdated: &exampleManagementAnnouncement.Updated,
+			},
+			status: http.StatusOK, successDesc: "The announcement as saved",
 			successSchema: schemaRef("ManagementAnnouncement"), successExample: exampleManagementAnnouncement,
 			errors: []mgmtError{
-				{400, "title or html is empty or too long, or both pinned and hidden are true"},
+				{400, "The title or body is empty or too long, both markdown and html were sent, expected_updated is not a time, or both pinned and hidden are true"},
 				announcementNotFound,
-				{409, "The announcement is hidden, so it cannot be pinned"},
+				{409, "The announcement is hidden, so it cannot be pinned, or it changed after expected_updated"},
 			},
 		},
 		{

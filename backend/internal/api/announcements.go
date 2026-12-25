@@ -22,6 +22,7 @@ var announcementInputErrors = []error{
 	announcements.ErrTitleTooLong,
 	announcements.ErrBodyEmpty,
 	announcements.ErrBodyTooLarge,
+	announcements.ErrBodyTooDeep,
 	announcements.ErrContentInvalid,
 	announcements.ErrPinnedHidden,
 }

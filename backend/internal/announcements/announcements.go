@@ -20,6 +20,8 @@ const (
 	MaxTitleRunes   = 200
 	MaxHTMLBytes    = 256 << 10
 	MaxContentBytes = 1 << 20
+	// MaxMarkdownBytes also bounds the parser, whose worst case is quadratic.
+	MaxMarkdownBytes = MaxHTMLBytes
 )
 
 var (
@@ -27,6 +29,7 @@ var (
 	ErrTitleTooLong   = errors.New("title is too long")
 	ErrBodyEmpty      = errors.New("body is empty")
 	ErrBodyTooLarge   = errors.New("body is too large")
+	ErrBodyTooDeep    = errors.New("body is nested too deeply")
 	ErrContentInvalid = errors.New("editor content must be a JSON object")
 	ErrPinnedHidden   = errors.New("a hidden announcement cannot be pinned")
 )
@@ -111,6 +114,9 @@ func prepareBody(body Body) (Body, error) {
 	}
 	if !hasVisibleContent(clean) {
 		return Body{}, ErrBodyEmpty
+	}
+	if _, err := parseBody(clean); err != nil {
+		return Body{}, ErrBodyTooDeep
 	}
 	return Body{HTML: clean, Content: content}, nil
 }

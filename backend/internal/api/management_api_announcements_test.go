@@ -124,7 +124,9 @@ func TestMgmtCreateAnnouncementRejectsInvalidInput(t *testing.T) {
 	c := newMgmtClient(t)
 	for name, body := range map[string]map[string]any{
 		"no title":      {"html": "<p>x</p>"},
-		"no html":       {"title": "t"},
+		"no body":       {"title": "t"},
+		"both bodies":   {"title": "t", "html": "<p>x</p>", "markdown": "x"},
+		"empty body":    {"title": "t", "markdown": "<!-- x -->"},
 		"pinned hidden": {"title": "t", "html": "<p>x</p>", "pinned": true, "hidden": true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -155,6 +157,37 @@ func TestMgmtHTMLEditClearsPanelEditorDocument(t *testing.T) {
 	c.json(http.MethodPatch, mgmtAnnouncement, created.ID, map[string]any{"html": "<p>New</p>"}, http.StatusOK)
 	if got := panelDetail(); got.HTML != "<p>New</p>" || got.Content == nil || len(got.Content) != 0 {
 		t.Fatalf("after html edit = %+v", got)
+	}
+}
+
+func TestMgmtEditPanelAnnouncementAsMarkdown(t *testing.T) {
+	c := newMgmtClient(t)
+	h := &Handlers{app: c.app}
+	body := announcementBodyFor("Panel")
+	image := `<img src="/api/files/files/abcdefghij12345/a.png" width="300">`
+	body["html"] = "<p><strong>注意：</strong>02:00 开始</p>" + image
+	created := createTestAnnouncement(t, h, newAnnouncementAdmin(t, c.app), body)
+
+	read := decodeBody[ManagementAnnouncement](t, c.json(http.MethodGet, mgmtAnnouncement, created.ID, nil, http.StatusOK))
+	if want := "**注意：**02:00 开始\n\n" + image; read.Markdown != want {
+		t.Fatalf("markdown = %q, want %q", read.Markdown, want)
+	}
+	// updated has millisecond precision, and the requests here take less.
+	time.Sleep(2 * time.Millisecond)
+	edit := map[string]any{"markdown": strings.Replace(read.Markdown, "02:00", "03:00", 1), "expected_updated": read.Updated}
+	saved := decodeBody[ManagementAnnouncement](t, c.json(http.MethodPatch, mgmtAnnouncement, created.ID, edit, http.StatusOK))
+	if !strings.Contains(saved.HTML, "<strong>注意：</strong>03:00 开始") || !strings.Contains(saved.HTML, image) || saved.Created != read.Created {
+		t.Fatalf("saved = %+v", saved)
+	}
+
+	// The same edit now carries the updated value from before the first save.
+	edit["title"] = "Stale"
+	c.json(http.MethodPatch, mgmtAnnouncement, created.ID, edit, http.StatusConflict)
+	for _, invalid := range []map[string]any{{"expected_updated": "yesterday"}, {"expected_updated": ""}, {"html": "<p>x</p>", "markdown": "x"}} {
+		c.json(http.MethodPatch, mgmtAnnouncement, created.ID, invalid, http.StatusBadRequest)
+	}
+	if got := decodeBody[ManagementAnnouncement](t, c.json(http.MethodGet, mgmtAnnouncement, created.ID, nil, http.StatusOK)); got != saved {
+		t.Fatalf("rejected edits changed the announcement: %+v, want %+v", got, saved)
 	}
 }
 

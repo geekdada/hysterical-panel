@@ -20,6 +20,8 @@ var (
 	codeClassPattern   = regexp.MustCompile(`^language-[A-Za-z0-9_+-]+$`)
 	// The editor stores a resized image as a whole pixel width.
 	imageWidthPattern = regexp.MustCompile(`^[1-9][0-9]{0,3}$`)
+	// The sanitizer escapes quotes and angle brackets inside attribute values.
+	imageTagPattern = regexp.MustCompile(`<img(?: [^>]*)?>`)
 )
 
 // bodyPolicy mirrors what the announcement editor can produce. A bluemonday
@@ -46,9 +48,15 @@ func newBodyPolicy() *bluemonday.Policy {
 }
 
 // SanitizeHTML keeps only the markup the editor produces. Unknown elements
-// lose their tags but keep their text.
+// lose their tags but keep their text. An image whose src is not allowed is
+// removed, because its other attributes would leave a broken image behind.
 func SanitizeHTML(raw string) string {
-	return bodyPolicy.Sanitize(raw)
+	return imageTagPattern.ReplaceAllStringFunc(bodyPolicy.Sanitize(raw), func(tag string) string {
+		if strings.Contains(tag, ` src="`) {
+			return tag
+		}
+		return ""
+	})
 }
 
 // hasVisibleContent reports whether sanitized HTML shows any text or image.

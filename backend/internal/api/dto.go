@@ -1170,11 +1170,13 @@ type UploadedFile struct {
 	Path string `json:"path"`
 }
 
-// ManagementAnnouncement is the Management API detail. It leaves out the
-// editor document, which only the panel's editor can produce.
+// ManagementAnnouncement is the Management API detail. Markdown is rendered
+// from HTML on each read. The editor document is left out, because only the
+// panel's editor can produce it.
 type ManagementAnnouncement struct {
 	ManagedAnnouncement
-	HTML string `json:"html"`
+	HTML     string `json:"html"`
+	Markdown string `json:"markdown"`
 }
 
 // ManagementAnnouncementListResponse is one page of every Announcement,
@@ -1186,20 +1188,26 @@ type ManagementAnnouncementListResponse struct {
 	PerPage int                   `json:"per_page"`
 }
 
-// ManagementAnnouncementCreateRequest is the body for POST /api/mgmt/announcements.
+// ManagementAnnouncementCreateRequest is the body for POST
+// /api/mgmt/announcements. It takes exactly one of HTML and Markdown.
 type ManagementAnnouncementCreateRequest struct {
-	Title  string `json:"title"`
-	HTML   string `json:"html"`
-	Pinned bool   `json:"pinned,omitzero"`
-	Hidden bool   `json:"hidden,omitzero"`
+	Title    string  `json:"title"`
+	HTML     *string `json:"html,omitempty"`
+	Markdown *string `json:"markdown,omitempty"`
+	Pinned   bool    `json:"pinned,omitzero"`
+	Hidden   bool    `json:"hidden,omitzero"`
 }
 
-// ManagementAnnouncementUpdateRequest is the body for PATCH /api/mgmt/announcements/{id}.
+// ManagementAnnouncementUpdateRequest is the body for PATCH
+// /api/mgmt/announcements/{id}. It takes at most one of HTML and Markdown.
+// ExpectedUpdated is the updated value the caller last read.
 type ManagementAnnouncementUpdateRequest struct {
-	Title  *string `json:"title,omitempty"`
-	HTML   *string `json:"html,omitempty"`
-	Pinned *bool   `json:"pinned,omitempty"`
-	Hidden *bool   `json:"hidden,omitempty"`
+	Title           *string `json:"title,omitempty"`
+	HTML            *string `json:"html,omitempty"`
+	Markdown        *string `json:"markdown,omitempty"`
+	Pinned          *bool   `json:"pinned,omitempty"`
+	Hidden          *bool   `json:"hidden,omitempty"`
+	ExpectedUpdated *string `json:"expected_updated,omitempty"`
 }
 
 // ManagementFile is an Uploaded File. Path is relative and public, so anyone
