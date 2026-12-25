@@ -101,6 +101,11 @@ func main() {
 			return err
 		}
 
+		pocketBaseAdminURL, err := cfg.PocketBaseAdminURL()
+		if err != nil {
+			return err
+		}
+
 		passkeyConfig, err := cfg.WebAuthn()
 		if err != nil {
 			return err
@@ -126,6 +131,7 @@ func main() {
 			PasskeysEnabled: passkeyConfig.Enabled,
 			Version:         version.Version,
 		})
+		handlers.SetPocketBaseAdminURL(pocketBaseAdminURL)
 
 		// start the background traffic collector
 		ctx, cancel := context.WithCancel(context.Background())

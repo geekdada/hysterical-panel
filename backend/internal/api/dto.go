@@ -463,6 +463,9 @@ type SettingsResponse struct {
 	// empty when it can: backend_url_missing, backend_url_insecure or
 	// frontend_url_missing.
 	OIDCUnavailableReason string `json:"oidc_unavailable_reason"`
+	// PocketBaseAdminURL is PANEL_POCKETBASE_ADMIN_URL, or empty when the
+	// dashboard is served at /_/ on the panel API origin.
+	PocketBaseAdminURL string `json:"pocketbase_admin_url"`
 }
 
 // SettingsUpdateRequest is the body for PATCH /settings (all fields optional).

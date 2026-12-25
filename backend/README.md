@@ -34,6 +34,7 @@ make serve     # 或: go run . serve
 | `PANEL_MASTER_KEY` | 是 | 节点 `api_secret` 与 OIDC 签名私钥的 AES-GCM 主密钥 |
 | `PANEL_FRONTEND_URL_BASE` | 否 | 面板 UI 的 CORS 来源（`http://` 或 `https://`，不含路径）；未设置则允许 `*` |
 | `PANEL_BACKEND_URL_BASE` | 否 | 后端公开地址，经 `GET /api/panel/config` 回给前端；OIDC issuer 也由它派生 |
+| `PANEL_POCKETBASE_ADMIN_URL` | 否 | 用户菜单「PocketBase 管理」打开的地址，用于公网访问不到 `/_/` 的部署；填完整 URL（如 `http://10.0.0.5:8090/_/`），原样打开。未设置则用后端公开地址的 `/_/`。只经仅 admin 的 `GET /settings` 返回，不出现在公开的 `/config` |
 | `PANEL_CORS_MAX_AGE` | 否 | 预检 `Access-Control-Max-Age`（秒），默认 `7200`；`0` 表示不发送 |
 | `PB_DATA_DIR` | 否 | PocketBase 数据目录，默认 `./pb_data`；CLI `--dir` 优先级更高 |
 | `MMDB_DIR` | 否 | IP 元数据 MMDB 目录，默认 `./mmdb`，需包含 `ipinfo_lite.mmdb` |

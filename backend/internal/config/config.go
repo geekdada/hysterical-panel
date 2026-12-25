@@ -24,6 +24,10 @@ type Config struct {
 	// Empty omits api_url from the response so clients fall back to same-origin or build-time config.
 	PanelBackendURLBase string `env:"PANEL_BACKEND_URL_BASE"`
 
+	// PanelPocketBaseAdminURL is where admins open the PocketBase dashboard when
+	// the public origin does not serve /_/. Empty keeps the public origin.
+	PanelPocketBaseAdminURL string `env:"PANEL_POCKETBASE_ADMIN_URL"`
+
 	// PanelCorsMaxAge is Access-Control-Max-Age for preflight caching (seconds).
 	// Browsers may cap (e.g. Chrome at 7200). 0 disables the header.
 	PanelCorsMaxAge int `env:"PANEL_CORS_MAX_AGE" envDefault:"7200"`
@@ -58,6 +62,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if _, err := cfg.PanelBackendURL(); err != nil {
+		return Config{}, err
+	}
+	if _, err := cfg.PocketBaseAdminURL(); err != nil {
 		return Config{}, err
 	}
 	if _, err := cfg.WebAuthn(); err != nil {
@@ -103,6 +110,19 @@ func (c Config) PanelFrontendURL() (string, error) {
 		return "", nil
 	}
 	return parseOriginBase(raw)
+}
+
+// PocketBaseAdminURL returns the dashboard URL exactly as configured, or ""
+// when unset.
+func (c Config) PocketBaseAdminURL() (string, error) {
+	raw := strings.TrimSpace(c.PanelPocketBaseAdminURL)
+	if raw == "" {
+		return "", nil
+	}
+	if _, err := parseHTTPURL(raw); err != nil {
+		return "", fmt.Errorf("config: PANEL_POCKETBASE_ADMIN_URL: %w", err)
+	}
+	return raw, nil
 }
 
 // WebAuthn returns normalized passkey config. If no WebAuthn-specific values
@@ -172,19 +192,27 @@ func (c Config) webAuthnOrigins(raw string, strict bool) ([]string, error) {
 	return out, nil
 }
 
-func parseOriginBase(raw string) (string, error) {
+func parseHTTPURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return "", fmt.Errorf("invalid URL: %w", err)
+		return nil, fmt.Errorf("invalid URL: %w", err)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return "", fmt.Errorf("scheme must be http or https")
+		return nil, fmt.Errorf("scheme must be http or https")
 	}
 	if u.User != nil {
-		return "", fmt.Errorf("userinfo is not allowed")
+		return nil, fmt.Errorf("userinfo is not allowed")
 	}
 	if u.Host == "" {
-		return "", fmt.Errorf("host is required")
+		return nil, fmt.Errorf("host is required")
+	}
+	return u, nil
+}
+
+func parseOriginBase(raw string) (string, error) {
+	u, err := parseHTTPURL(raw)
+	if err != nil {
+		return "", err
 	}
 	if u.RawQuery != "" || u.Fragment != "" {
 		return "", fmt.Errorf("query and fragment are not allowed")

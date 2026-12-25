@@ -38,6 +38,15 @@ type Handlers struct {
 	sendoutQueue  sendoutNotifier
 	publicConfig  PanelConfigResponse
 	cache         *panelCache
+
+	pocketBaseAdminURL string
+}
+
+// SetPocketBaseAdminURL overrides where admins open the PocketBase dashboard.
+// Only GET/PATCH /settings returns it, because the address may be internal and
+// /config is public.
+func (h *Handlers) SetPocketBaseAdminURL(url string) {
+	h.pocketBaseAdminURL = url
 }
 
 func (h *Handlers) cacheNow() time.Time {

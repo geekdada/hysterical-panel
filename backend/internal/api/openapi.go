@@ -179,7 +179,7 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 		"DailyTrafficReportTestRequest":  {"language", "time_zone"},
 		"EmailSendoutRecipient":          {"id", "user_id", "email", "status", "attempts", "queued_at"},
 		"EmailSendoutResendResponse":     {"requeued"},
-		"SettingsResponse":               {"email_sendout_rate_per_minute", "oidc_enabled", "oidc_issuer", "oidc_unavailable_reason"},
+		"SettingsResponse":               {"email_sendout_rate_per_minute", "oidc_enabled", "oidc_issuer", "oidc_unavailable_reason", "pocketbase_admin_url"},
 		"OIDCClient":                     {"id", "client_id", "name", "redirect_uris", "allowed_scopes", "refresh_enabled", "skip_consent", "enabled", "created", "updated"},
 		"OIDCClientCreateRequest":        {"name", "redirect_uris"},
 		"OIDCClientSecretResponse":       {"client", "client_secret"},

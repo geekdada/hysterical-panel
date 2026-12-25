@@ -403,6 +403,7 @@ hysterical-panel/
 | `PANEL_MASTER_KEY` | 是 | 经 SHA-256 派生 256 位 AES key，加解密节点 secret、通知 Channel URL 与 OIDC 签名私钥。**换 key → 已存 secret 全部解不开**，迁移环境要带原 key。生成 schema 时可传占位（`make openapi` 用 `PANEL_MASTER_KEY=skip`） |
 | `PANEL_FRONTEND_URL_BASE` | 否 | 面板 UI 的 CORS 来源（`http://` / `https://`，无路径）；未设置则 `*`。写入 `apis.ServeConfig.AllowedOrigins` |
 | `PANEL_BACKEND_URL_BASE` | 否 | 公开 API 来源，经 `GET /api/panel/config` 的 `api_url` 回给前端；未设置则省略该字段，前端回退同域 / 构建期配置 |
+| `PANEL_POCKETBASE_ADMIN_URL` | 否 | 用户菜单「PocketBase 管理」打开的地址，用于公网访问不到 `/_/` 的部署；填完整 URL，原样使用、不补路径。未设置则用面板 API 来源的 `/_/`。可能是内网地址，因此只经仅 admin 的 `GET /settings`（`pocketbase_admin_url`）返回，**不要放进公开的 `/config`** |
 | `PANEL_SSR_API_BASE_URL` | 否 | 前端 Nitro SSR 进程访问后端的运行期地址；Docker Compose 默认 `http://backend:8090` |
 | `PANEL_LOG_LEVEL` | 否 | 前端 Nitro SSR 服务端日志级别（`error` / `warn` / `info` / `debug`），默认 `info`；只影响服务端 stdout/stderr，不进浏览器 |
 | `PANEL_CORS_MAX_AGE` | 否 | 预检缓存 `Access-Control-Max-Age`（秒），默认 `7200`；`0` 关闭 |

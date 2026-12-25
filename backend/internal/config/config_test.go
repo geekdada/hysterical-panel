@@ -296,3 +296,25 @@ func TestWebAuthn_rejectsRPIDPort(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestPocketBaseAdminURL(t *testing.T) {
+	for _, in := range []string{
+		"", "http://10.0.0.5:8090", "https://pb.internal/", "https://pb.internal/_/", "https://pb.internal/_/#/collections?page=1",
+	} {
+		t.Setenv("PANEL_MASTER_KEY", "test-secret")
+		t.Setenv("PANEL_POCKETBASE_ADMIN_URL", in)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load(%q): %v", in, err)
+		}
+		if got, err := cfg.PocketBaseAdminURL(); err != nil || got != in {
+			t.Errorf("PocketBaseAdminURL(%q) = %q, %v, want it unchanged", in, got, err)
+		}
+	}
+	for _, in := range []string{"10.0.0.5:8090", "javascript:alert(1)", "https://user:pw@pb.internal"} {
+		t.Setenv("PANEL_POCKETBASE_ADMIN_URL", in)
+		if _, err := Load(); err == nil {
+			t.Errorf("Load accepted PANEL_POCKETBASE_ADMIN_URL=%q", in)
+		}
+	}
+}
