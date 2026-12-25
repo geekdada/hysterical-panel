@@ -20,4 +20,4 @@ Files uploaded from the editor go into a generic `files` collection, not one own
 - Attachments must not carry sensitive content. Hiding or deleting an Announcement does not revoke its files, and a CDN may keep serving them.
 - Uploading any file type is safe for the panel origin. PocketBase serves everything outside its inline list (images, video, audio, PDF) as `attachment`, and every file response carries a `sandbox` CSP.
 - The upload route raises PocketBase's 32 MB request body limit to match the field, and the nginx config needs the same allowance on that path. Deployments behind another proxy or CDN must raise its upload limit too.
-- Storage grows without bound until file management exists.
+- Storage grows without bound until file management exists. ADR-0018 adds it through the Management API, with no automatic cleanup.

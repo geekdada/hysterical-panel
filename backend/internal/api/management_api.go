@@ -19,24 +19,36 @@ type managementRoute struct {
 	method  string
 	path    string
 	handler func(*core.RequestEvent) error
+	// bodyLimit replaces PocketBase's default request size limit when set.
+	bodyLimit int64
 }
 
 func (h *Handlers) managementRoutes() []managementRoute {
 	return []managementRoute{
-		{http.MethodGet, "/users", h.mgmtGetUser},
-		{http.MethodPost, "/users", h.mgmtCreateUser},
-		{http.MethodGet, "/subscription-types", h.mgmtListSubscriptionTypes},
-		{http.MethodGet, "/users/{id}/subscriptions", h.listUserSubscriptions},
-		{http.MethodPost, "/users/{id}/subscriptions", h.mgmtGrantSubscription},
-		{http.MethodPost, "/users/{id}/subscriptions/{subscriptionId}/top-up", h.mgmtTopUpSubscription},
-		{http.MethodDelete, "/users/{id}/subscriptions/{subscriptionId}", h.mgmtTerminateSubscription},
-		{http.MethodGet, "/nodes", h.listNodes},
-		{http.MethodPost, "/nodes", h.createNode},
-		{http.MethodGet, "/nodes/{id}", h.getNode},
-		{http.MethodPatch, "/nodes/{id}", h.mgmtUpdateNode},
-		{http.MethodDelete, "/nodes/{id}", h.deleteNode},
-		{http.MethodPost, "/nodes/{id}/test", h.testNode},
-		{http.MethodGet, "/openapi.json", h.managementOpenAPISpec},
+		{method: http.MethodGet, path: "/users", handler: h.mgmtGetUser},
+		{method: http.MethodPost, path: "/users", handler: h.mgmtCreateUser},
+		{method: http.MethodGet, path: "/subscription-types", handler: h.mgmtListSubscriptionTypes},
+		{method: http.MethodGet, path: "/users/{id}/subscriptions", handler: h.listUserSubscriptions},
+		{method: http.MethodPost, path: "/users/{id}/subscriptions", handler: h.mgmtGrantSubscription},
+		{method: http.MethodPost, path: "/users/{id}/subscriptions/{subscriptionId}/top-up", handler: h.mgmtTopUpSubscription},
+		{method: http.MethodDelete, path: "/users/{id}/subscriptions/{subscriptionId}", handler: h.mgmtTerminateSubscription},
+		{method: http.MethodGet, path: "/nodes", handler: h.listNodes},
+		{method: http.MethodPost, path: "/nodes", handler: h.createNode},
+		{method: http.MethodGet, path: "/nodes/{id}", handler: h.getNode},
+		{method: http.MethodPatch, path: "/nodes/{id}", handler: h.mgmtUpdateNode},
+		{method: http.MethodDelete, path: "/nodes/{id}", handler: h.deleteNode},
+		{method: http.MethodPost, path: "/nodes/{id}/test", handler: h.testNode},
+		{method: http.MethodGet, path: "/announcements", handler: h.mgmtListAnnouncements},
+		{method: http.MethodPost, path: "/announcements", handler: h.mgmtCreateAnnouncement},
+		{method: http.MethodGet, path: "/announcements/{id}", handler: h.mgmtGetAnnouncement},
+		{method: http.MethodPatch, path: "/announcements/{id}", handler: h.mgmtUpdateAnnouncement},
+		{method: http.MethodDelete, path: "/announcements/{id}", handler: h.deleteAnnouncement},
+		{method: http.MethodGet, path: "/files", handler: h.mgmtListFiles},
+		{method: http.MethodPost, path: "/files", handler: h.mgmtUploadFile, bodyLimit: uploadBodyLimit},
+		{method: http.MethodGet, path: "/files/{id}", handler: h.mgmtGetFile},
+		{method: http.MethodPatch, path: "/files/{id}", handler: h.mgmtRenameFile},
+		{method: http.MethodDelete, path: "/files/{id}", handler: h.mgmtDeleteFile},
+		{method: http.MethodGet, path: "/openapi.json", handler: h.managementOpenAPISpec},
 	}
 }
 
@@ -46,7 +58,10 @@ func (h *Handlers) bindManagementRoutes(group *router.RouterGroup[*core.RequestE
 	group.Unbind(apis.DefaultRejectUnknownTokenMiddlewareId)
 	group.Bind(h.requireMgmtToken())
 	for _, r := range h.managementRoutes() {
-		group.Route(r.method, r.path, r.handler)
+		route := group.Route(r.method, r.path, r.handler)
+		if r.bodyLimit > 0 {
+			route.Bind(apis.BodyLimit(r.bodyLimit))
+		}
 	}
 }
 

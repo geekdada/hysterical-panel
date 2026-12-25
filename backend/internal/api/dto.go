@@ -1169,3 +1169,67 @@ type UploadedFile struct {
 	Size int64  `json:"size"`
 	Path string `json:"path"`
 }
+
+// ManagementAnnouncement is the Management API detail. Markdown is rendered
+// from HTML on each read. The editor document is left out, because only the
+// panel's editor can produce it.
+type ManagementAnnouncement struct {
+	ManagedAnnouncement
+	HTML     string `json:"html"`
+	Markdown string `json:"markdown"`
+}
+
+// ManagementAnnouncementListResponse is one page of every Announcement,
+// hidden ones included, newest first.
+type ManagementAnnouncementListResponse struct {
+	Items   []ManagedAnnouncement `json:"items"`
+	Total   int                   `json:"total"`
+	Page    int                   `json:"page"`
+	PerPage int                   `json:"per_page"`
+}
+
+// ManagementAnnouncementCreateRequest is the body for POST
+// /api/mgmt/announcements. It takes exactly one of HTML and Markdown.
+type ManagementAnnouncementCreateRequest struct {
+	Title    string  `json:"title"`
+	HTML     *string `json:"html,omitempty"`
+	Markdown *string `json:"markdown,omitempty"`
+	Pinned   bool    `json:"pinned,omitzero"`
+	Hidden   bool    `json:"hidden,omitzero"`
+}
+
+// ManagementAnnouncementUpdateRequest is the body for PATCH
+// /api/mgmt/announcements/{id}. It takes at most one of HTML and Markdown.
+// ExpectedUpdated is the updated value the caller last read.
+type ManagementAnnouncementUpdateRequest struct {
+	Title           *string `json:"title,omitempty"`
+	HTML            *string `json:"html,omitempty"`
+	Markdown        *string `json:"markdown,omitempty"`
+	Pinned          *bool   `json:"pinned,omitempty"`
+	Hidden          *bool   `json:"hidden,omitempty"`
+	ExpectedUpdated *string `json:"expected_updated,omitempty"`
+}
+
+// ManagementFile is an Uploaded File. Path is relative and public, so anyone
+// holding it can download the file without signing in.
+type ManagementFile struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	MIME    string `json:"mime"`
+	Size    int64  `json:"size"`
+	Path    string `json:"path"`
+	Created string `json:"created"`
+}
+
+// ManagementFileListResponse is one page of Uploaded Files, newest first.
+type ManagementFileListResponse struct {
+	Items   []ManagementFile `json:"items"`
+	Total   int              `json:"total"`
+	Page    int              `json:"page"`
+	PerPage int              `json:"per_page"`
+}
+
+// ManagementFileUpdateRequest is the body for PATCH /api/mgmt/files/{id}.
+type ManagementFileUpdateRequest struct {
+	Name string `json:"name"`
+}

@@ -3,7 +3,9 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/getkin/kin-openapi/openapi3"
@@ -27,6 +29,7 @@ type mgmtOperation struct {
 	params         openapi3.Parameters
 	bodySchema     string
 	bodyExample    any
+	formSchema     *openapi3.Schema
 	status         int
 	successDesc    string
 	successSchema  *openapi3.SchemaRef
@@ -100,7 +103,7 @@ func managementOperations() []mgmtOperation {
 	nodeID := pathParam("id", "Node ID", "k2m9x7c4v1b8n3q")
 	userID := pathParam("id", "User ID", "rec_8f3k2j1d0s9a7gx")
 	subscriptionID := pathParam("subscriptionId", "User Subscription ID", "sub_8f3k2j1d0s9a7gx")
-	return []mgmtOperation{
+	operations := []mgmtOperation{
 		{
 			method: http.MethodGet, path: "/api/mgmt/users", id: "mgmtGetUser", tag: "Users",
 			summary: "Look up one user",
@@ -277,6 +280,7 @@ func managementOperations() []mgmtOperation {
 			successSchema: &openapi3.SchemaRef{Value: openapi3.NewObjectSchema().WithAnyAdditionalProperties()},
 		},
 	}
+	return slices.Concat(operations, managementAnnouncementOperations(), managementFileOperations())
 }
 
 // BuildManagementOpenAPISpec constructs the OpenAPI 3.1 document for
@@ -299,6 +303,8 @@ func BuildManagementOpenAPISpec(serverURL string) (*openapi3.T, error) {
 			{Name: "Users"},
 			{Name: "Subscriptions"},
 			{Name: "Nodes", Description: "Node responses never include api_secret. Every node endpoint treats a deleted node as missing."},
+			{Name: "Announcements"},
+			{Name: "Files", Description: "Files are public. Anyone holding a path can download the file without signing in, so do not upload sensitive content."},
 			{Name: "Specification"},
 		},
 		Components: &openapi3.Components{
@@ -324,7 +330,7 @@ func BuildManagementOpenAPISpec(serverURL string) (*openapi3.T, error) {
 }
 
 func managementSchemas() (openapi3.Schemas, error) {
-	schemas, err := generateSchemas(map[string]any{
+	defs := map[string]any{
 		"Node":                         Node{},
 		"NodeCreateRequest":            NodeCreateRequest{},
 		"NodeUpdateRequest":            NodeUpdateRequest{},
@@ -338,7 +344,9 @@ func managementSchemas() (openapi3.Schemas, error) {
 		"UserSubscription":             UserSubscription{},
 		"DeleteResponse":               DeleteResponse{},
 		"ErrorResponse":                ErrorResponse{},
-	})
+	}
+	maps.Copy(defs, managementAnnouncementSchemaDefs)
+	schemas, err := generateSchemas(defs)
 	if err != nil {
 		return nil, err
 	}
@@ -348,6 +356,9 @@ func managementSchemas() (openapi3.Schemas, error) {
 	schemas["ManagementSubscriptionType"].Value.Required = []string{"id", "name", "allowance_bytes", "reset_days"}
 	schemas["SubscriptionGrantRequest"].Value.Required = []string{"subscription_type"}
 	schemas["SubscriptionTopUpRequest"].Value.Required = []string{"allowance_bytes"}
+	for name, fields := range managementAnnouncementRequiredFields {
+		schemas[name].Value.Required = fields
+	}
 	schemas["ErrorResponse"].Value.Example = exampleJSON(ErrorResponse{
 		Status: http.StatusUnauthorized, Message: "Invalid token.", Data: map[string]any{},
 	})
@@ -380,6 +391,11 @@ func (op mgmtOperation) build() *openapi3.Operation {
 		operation.RequestBody = &openapi3.RequestBodyRef{Value: openapi3.NewRequestBody().
 			WithRequired(true).
 			WithContent(jsonContent(schemaRef(op.bodySchema), op.bodyExample))}
+	}
+	if op.formSchema != nil {
+		operation.RequestBody = &openapi3.RequestBodyRef{Value: openapi3.NewRequestBody().
+			WithRequired(true).
+			WithFormDataSchema(op.formSchema)}
 	}
 	return operation
 }

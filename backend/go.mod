@@ -6,6 +6,7 @@ require (
 	ganigeorgiev.com/pocketbase/dbx v1.14.0
 	ganigeorgiev.com/pocketbase/ozzo-validation/v4 v4.4.1
 	ganigeorgiev.com/pocketbase/pocketbase v0.43.1
+	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3
 	github.com/caarlos0/env/v11 v11.4.1
 	github.com/getkin/kin-openapi v0.152.0
 	github.com/go-webauthn/webauthn v0.17.4
@@ -14,13 +15,16 @@ require (
 	github.com/nicholas-fedor/shoutrrr v0.16.1
 	github.com/oschwald/maxminddb-golang/v2 v2.3.0
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/net v0.63.0
+	github.com/tats-u/goldmark-cjk-friendly/v2 v2.0.3
+	github.com/yuin/goldmark v1.8.8
+	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
-	golang.org/x/text v0.44.0
+	golang.org/x/text v0.45.0
 )
 
 require (
 	ganigeorgiev.com/fexpr v0.7.0 // indirect
+	github.com/JohannesKaufmann/dom v0.3.2 // indirect
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/disintegration/imaging v1.6.2 // indirect
@@ -53,11 +57,11 @@ require (
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/tinylib/msgp v1.6.4 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect

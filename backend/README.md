@@ -244,8 +244,8 @@ users collection 的 List / View / Create / Update / Delete API 规则由迁移 
 ### 公告与文件上传
 
 - 公告正文由前端 TipTap 编辑器生成，后端只保存清洗后的 HTML（`internal/announcements`，ADR-0015）。白名单只含编辑器能产出的元素；`img src` 只允许 `/api/files/files/{id}/{name}`，`img width` 只允许 1–9999 的整数像素（编辑器等比缩放只存宽度），`a href` 另外允许 `http(s):` 与 `mailto:`。
-- `POST /api/panel/files` 只对这一条路由放开 PocketBase 默认的 32 MiB 请求体上限（改为 1 GiB + 1 MiB 的 multipart 余量）。上传先落到临时目录再写入存储，服务器需留出相应磁盘空间。
-- **部署需做一次配置**：前面的反向代理或 CDN 也要允许该路径的大请求体。仓库自带的 `deploy/nginx/default.conf` 对 `/api/panel/files` 单独设了 `client_max_body_size 1025m` 并关闭请求缓冲，其他路径仍是 10m。
+- `POST /api/panel/files` 与 `POST /api/mgmt/files` 单独放开 PocketBase 默认的 32 MiB 请求体上限（改为 1 GiB + 1 MiB 的 multipart 余量）。上传先落到临时目录再写入存储，服务器需留出相应磁盘空间。
+- **部署需做一次配置**：前面的反向代理或 CDN 也要允许这两个路径的大请求体。仓库自带的 `deploy/nginx/default.conf` 对它们单独设了 `client_max_body_size 1025m` 并关闭请求缓冲，其他路径仍是 10m。
 - 文件经 PocketBase 的 `/api/files/files/...` 提供，图片、音视频与 PDF 内联展示，其余类型以附件下载；响应都带 PocketBase 的 sandbox CSP。文件不自动清理。
 
 ### Hysteria 回调 `POST /api/hysteria/auth`（供 Hysteria 节点调用）
@@ -292,7 +292,9 @@ auth:
 
 ### 管理接口（Management API）`/api/mgmt/*`（供外部系统调用）
 
-供**外部系统**（非面板前端）通过共享 bearer token 查询与创建用户、读取可用 Subscription Type、授予 / 查询 / 加额 / 终止或取消 User Subscription，以及管理节点。**默认关闭**，需管理员在 `/settings` 页面启用。启用时由服务器自动生成 token（明文仅显示一次，需立即复制保存），token 经 SHA-256 哈希存储，无法回读；管理员可随时 rotate。它不进 `openapi.json`，而是有自己的 OpenAPI spec（`internal/api/openapi_management.go`）。订阅操作复用面板生命周期，但不开放 Subscription Reschedule 或 Type 写操作。Grant 与 Top-up **不幂等**：重复 Top-up 会重复加量，重复 Grant 可能排出 queued；结果未知时先 GET 核对再决定是否重试（[ADR-0013](../docs/adr/0013-management-api-user-subscriptions.md)）。
+供**外部系统**（非面板前端）通过共享 bearer token 查询与创建用户、读取可用 Subscription Type、授予 / 查询 / 加额 / 终止或取消 User Subscription、管理节点，以及发布公告和管理上传文件。**默认关闭**，需管理员在 `/settings` 页面启用。启用时由服务器自动生成 token（明文仅显示一次，需立即复制保存），token 经 SHA-256 哈希存储，无法回读；管理员可随时 rotate。它不进 `openapi.json`，而是有自己的 OpenAPI spec（`internal/api/openapi_management.go`）。订阅操作复用面板生命周期，但不开放 Subscription Reschedule 或 Type 写操作。Grant 与 Top-up **不幂等**：重复 Top-up 会重复加量，重复 Grant 可能排出 queued；结果未知时先 GET 核对再决定是否重试（[ADR-0013](../docs/adr/0013-management-api-user-subscriptions.md)）。
+
+公告正文收 `markdown` 或 `html`（二选一），用与面板相同的白名单清洗，响应返回实际保存的内容。修改现有公告时先 GET，改 `markdown` 后整篇写回，并带上读到的 `updated` 作为 `expected_updated`；期间被别人改过则返回 409。图片宽度与附件下载名没有 Markdown 写法，会保留为 `<img>` / `<a>` 标签，不要改写它们。正文里的图片要先经 `POST /api/mgmt/files` 上传，再使用返回的 `path`。文件只能改名，不能替换内容；仍被公告引用时不能删除（409）。发布公告与上传文件同样**不幂等**（[ADR-0018](../docs/adr/0018-management-api-announcements-and-files.md)）。
 
 接口列表、规则和示例都在 spec 里：用同一个 token 请求 `GET /api/mgmt/openapi.json` 即可拿到与当前后端一致的文档。admin 也可以在面板 `/settings/management-api` 阅读渲染后的版本，该页面读取 `GET /api/panel/management-api/openapi.json`，功能关闭时同样可用。
 
