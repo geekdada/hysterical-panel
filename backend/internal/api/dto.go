@@ -1233,3 +1233,25 @@ type ManagementFileListResponse struct {
 type ManagementFileUpdateRequest struct {
 	Name string `json:"name"`
 }
+
+// PanelSessionUser is the minimal authenticated user summary exposed by
+// GET /api/panel/session.
+type PanelSessionUser struct {
+	ID     string `json:"id"`
+	Email  string `json:"email"`
+	Role   string `json:"role"`
+	Status string `json:"status"`
+}
+
+// PanelSessionResponse describes the active panel session without revealing
+// the HttpOnly JWT token.
+type PanelSessionResponse struct {
+	User PanelSessionUser `json:"user"`
+	IAT  int64            `json:"iat"`
+	EXP  int64            `json:"exp"`
+}
+
+// LogoutResponse is returned by POST /api/panel/logout.
+type LogoutResponse struct {
+	OK bool `json:"ok"`
+}

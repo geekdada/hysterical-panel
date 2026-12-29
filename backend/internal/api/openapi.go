@@ -118,6 +118,9 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 		"DailyTrafficReportRecipient":       DailyTrafficReportRecipient{},
 		"DailyTrafficReportUpdateRequest":   DailyTrafficReportUpdateRequest{},
 		"DailyTrafficReportTestRequest":     DailyTrafficReportTestRequest{},
+		"PanelSessionUser":                  PanelSessionUser{},
+		"PanelSessionResponse":              PanelSessionResponse{},
+		"LogoutResponse":                    LogoutResponse{},
 	}
 
 	maps.Copy(schemaDefs, announcementSchemaDefs)
@@ -144,11 +147,14 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 	if s, ok := schemas["Node"]; ok && s.Value != nil {
 		setEnum(s.Value.Properties, "health", []any{"ok", "error", "never"})
 	}
-	for _, name := range []string{"PanelUser", "UserDetail", "UserListItem"} {
+	for _, name := range []string{"PanelUser", "UserDetail", "UserListItem", "PanelSessionUser"} {
 		if s, ok := schemas[name]; ok && s.Value != nil {
 			setEnum(s.Value.Properties, "role", []any{"admin", "user"})
 			setEnum(s.Value.Properties, "status", []any{"active", "disabled"})
 		}
+	}
+	if s, ok := schemas["PanelSessionResponse"]; ok && s.Value != nil {
+		s.Value.Properties["user"] = &openapi3.SchemaRef{Ref: "#/components/schemas/PanelSessionUser"}
 	}
 	// Inlined list rows would lose the role/status enums set above.
 	if s, ok := schemas["UserListResponse"]; ok && s.Value != nil {
@@ -191,6 +197,9 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 		"ResourceLinkCreateRequest":      {"url"},
 		"ResourceLinkOrderRequest":       {"ids"},
 		"ResourceLinkVisitResponse":      {"url"},
+		"PanelSessionUser":               {"id", "email", "role", "status"},
+		"PanelSessionResponse":           {"user", "iat", "exp"},
+		"LogoutResponse":                 {"ok"},
 	} {
 		if s := schemas[name]; s != nil && s.Value != nil {
 			s.Value.Required = append(s.Value.Required, fields...)
@@ -2337,6 +2346,7 @@ func BuildOpenAPISpec() (*openapi3.T, error) {
 	addAutomaticEmailPaths(t, ref, withAuth, notFound, badRequest)
 	addDailyTrafficReportPaths(t, ref, withAuth, badRequest, smtpUnavailable)
 	addAnnouncementPaths(t, announcementPathDeps{ref: ref, withAuth: withAuth, notFound: notFound, badRequest: badRequest})
+	addSessionPaths(t, ref, withAuth)
 
 	return t, nil
 }
@@ -2419,4 +2429,30 @@ func addAutomaticEmailPaths(t *openapi3.T, ref func(string) *openapi3.SchemaRef,
 	put := op("saveAutomaticEmailTemplate", "Save a Kind's template", "AutomaticEmailKindDetail", "AutomaticEmailTemplateRequest")
 	put.Responses.Set("404", notFound)
 	t.Paths.Set("/api/panel/automatic-emails/{kind}/template", &openapi3.PathItem{Parameters: openapi3.Parameters{kindParam}, Put: put})
+}
+
+func addSessionPaths(t *openapi3.T, ref func(string) *openapi3.SchemaRef, withAuth func(*openapi3.Operation)) {
+	getSession := &openapi3.Operation{
+		OperationID: "getPanelSession",
+		Summary:     "Get the signed-in user summary and JWT timing bounds",
+		Tags:        []string{"auth"},
+		Responses: openapi3.NewResponses(openapi3.WithStatus(200, &openapi3.ResponseRef{Value: &openapi3.Response{
+			Description: ptr("Active panel session"),
+			Content:     openapi3.NewContentWithJSONSchemaRef(ref("PanelSessionResponse")),
+		}})),
+	}
+	withAuth(getSession)
+	t.Paths.Set("/api/panel/session", &openapi3.PathItem{Get: getSession})
+
+	logout := &openapi3.Operation{
+		OperationID: "logoutPanelSession",
+		Summary:     "Clear the HttpOnly panel auth cookie",
+		Tags:        []string{"auth"},
+		Security:    &openapi3.SecurityRequirements{},
+		Responses: openapi3.NewResponses(openapi3.WithStatus(200, &openapi3.ResponseRef{Value: &openapi3.Response{
+			Description: ptr("Session cookie cleared"),
+			Content:     openapi3.NewContentWithJSONSchemaRef(ref("LogoutResponse")),
+		}})),
+	}
+	t.Paths.Set("/api/panel/logout", &openapi3.PathItem{Post: logout})
 }

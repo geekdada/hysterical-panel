@@ -318,3 +318,29 @@ func TestPocketBaseAdminURL(t *testing.T) {
 		}
 	}
 }
+
+func TestCookieDomain_validAndInvalid(t *testing.T) {
+	for _, valid := range []string{"", "example.com", ".example.com"} {
+		t.Run("valid_"+valid, func(t *testing.T) {
+			t.Setenv("PANEL_MASTER_KEY", "test-secret")
+			t.Setenv("PANEL_COOKIE_DOMAIN", valid)
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			got, err := cfg.CookieDomain()
+			if err != nil || got != valid {
+				t.Fatalf("CookieDomain() = (%q, %v), want (%q, nil)", got, err, valid)
+			}
+		})
+	}
+	for _, invalid := range []string{"https://example.com", "example.com:8080", "example.com/path", "example.com; Secure"} {
+		t.Run("invalid_"+invalid, func(t *testing.T) {
+			t.Setenv("PANEL_MASTER_KEY", "test-secret")
+			t.Setenv("PANEL_COOKIE_DOMAIN", invalid)
+			if _, err := Load(); err == nil {
+				t.Fatalf("expected error for %q", invalid)
+			}
+		})
+	}
+}

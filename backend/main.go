@@ -100,6 +100,10 @@ func main() {
 		if err != nil {
 			return err
 		}
+		cookieDomain, err := cfg.CookieDomain()
+		if err != nil {
+			return err
+		}
 
 		pocketBaseAdminURL, err := cfg.PocketBaseAdminURL()
 		if err != nil {
@@ -132,6 +136,7 @@ func main() {
 			Version:         version.Version,
 		})
 		handlers.SetPocketBaseAdminURL(pocketBaseAdminURL)
+		handlers.SetCookieDomain(cookieDomain)
 
 		// start the background traffic collector
 		ctx, cancel := context.WithCancel(context.Background())
