@@ -134,8 +134,8 @@ function SignedInConsent({
     void navigate({ to: "/login", search: { reauth: true, redirect: consentPath(handle) } });
   }
 
-  function switchAccount() {
-    clearAuth();
+  async function switchAccount() {
+    await clearAuth();
     void navigate({ to: "/login", search: { redirect: consentPath(handle) } });
   }
 

@@ -40,6 +40,7 @@ type Handlers struct {
 	cache         *panelCache
 
 	pocketBaseAdminURL string
+	cookieDomain       string
 }
 
 // SetPocketBaseAdminURL overrides where admins open the PocketBase dashboard.
@@ -73,8 +74,10 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 		cache:         newPanelCache(),
 	}
 
+	se.Router.Bind(h.authCookieMiddleware())
 	h.bindCacheInvalidation()
 	h.bindAuthGate()
+	h.bindAuthCookie()
 	h.bindOIDCGrantRevocation()
 	h.bindOAuth2LoginOnly()
 	h.bindOTPLoginGate()
@@ -141,6 +144,7 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 
 	// announcements (admin-written posts shown to every usable account)
 	usable := requireUsableAccount()
+	g.GET("/session", h.getSession).Bind(usable)
 	g.GET("/announcements", h.listAnnouncements).Bind(usable)
 	g.GET("/announcements/pinned", h.listPinnedAnnouncements).Bind(usable)
 	g.GET("/announcements/{id}", h.getAnnouncement).Bind(usable)
@@ -240,6 +244,10 @@ func Register(se *core.ServeEvent, app core.App, box *cryptobox.Box, ipLookup ip
 
 	// Public panel config — no auth required
 	se.Router.GET("/api/panel/config", h.handlePanelConfig)
+
+	// Public logout — clears the HttpOnly session cookie even when expired.
+	se.Router.POST("/api/panel/logout", h.logout).
+		Unbind(apis.DefaultRejectUnknownTokenMiddlewareId)
 
 	// Public self-service registration — no auth required. Access and the
 	// email-verification requirement are governed by the runtime settings.

@@ -160,6 +160,7 @@ hysterical-panel/
 │       ├── uploads/            通用公开文件（`files` collection）保存与相对路径 + test
 │       └── api/                /api/panel 路由（+ /api/mgmt、公开回调）
 │           ├── api.go          路由注册 + 4 个鉴权守卫（含 verified / active 门禁）+ 脱敏辅助 + nodesForUser
+│           ├── auth_cookie.go  服务端 HttpOnly `hp_auth` cookie 签发/清除、cookie 鉴权中间件 + CSRF 校验、`GET /session`、`POST /logout`
 │           ├── config.go       公开 GET /api/panel/config（静态字段 + 实时 app 名称与注册开关 + passkeys 标志）
 │           ├── nodes.go        节点 CRUD + 连通性测试 + 软删除（deleted_at）+ reset-api-secret
 │           ├── node_speed_stats.go 基于 Observation 的 Node 24h/1h Peak Speed 与 1h Average Speed 聚合
@@ -390,7 +391,7 @@ hysterical-panel/
 - **表单一律用 TanStack Form**：字段值与校验放进 `@tanstack/react-form` 的 `useForm`，用 `form.Field` 渲染字段，用 `form.Subscribe` 读取派生状态（如提交按钮是否可用）。不要用 `useState` 拼表单状态。参考 `src/routes/nodes/new.tsx`、`src/routes/settings/emails/new.tsx`。
 - **i18n 走 Paraglide**：UI 文案全部来自 `~/paraglide/messages.js`（如 `m.theme_light()`），源在 `messages/{en,zh-cn}.json`。**新增文案必须两个 locale 同步加键**，否则 `pnpm i18n:check` / CI 失败；locale 由 `locale-toggle.tsx` 切换。不要在组件里硬编码可见文案。
 - **Email Sendout 编辑器**：`src/emails/` 用 `@react-email/editor`（TipTap）在浏览器里生成最终邮件 HTML/text（自定义 `serializerPlugin.BaseTemplate` 套固定外框，en/zh-cn 文案走 Paraglide 的 `{ locale }` 参数），后端原样存储发送（ADR-0008）。编辑器只在客户端加载（`lazy` + `useMounted`），画布恒为浅色，浮层菜单的 `--re-*` 变量在 `globals.css` 映射到面板 token。邮件 HTML 只在 `sandbox=""` 的 iframe 中展示。
-- **鉴权**：登录直接打 PocketBase 内置 `/api/collections/users/auth-with-password`（`src/api/auth.ts`），token+record 存 cookie；`client.ts` 的 middleware **每请求**从 cookie 读 token 塞 `Authorization`（无共享模块状态，防跨请求泄漏）。SSR 安全靠 `createIsomorphicFn`：服务端读 request cookie、客户端读 document.cookie。
+- **鉴权**：登录、刷新、改密与经邀请码注册均由后端 `auth_cookie.go` 通过 `Set-Cookie` 下发 **`HttpOnly`、`SameSite=Lax` 的 `hp_auth` cookie**，`Max-Age` 直接对齐 PocketBase JWT 剩余有效期（上限 400 天，无 7 天人为封顶，且不受 Safari `document.cookie` 7 天限制）。浏览器端 API 与 XHR 上传以 `credentials: "include"` 自动携带 cookie，JS 不保存也不读取 token；后端 cookie 中间件校验同源 / 受信任 `Origin` 与 `Sec-Fetch-Site` 防 CSRF，并在 OAuth2 关联时凭 `X-Panel-OAuth-Link: 1` 区分登录与关联。SSR 端通过 `createIsomorphicFn` 读入站请求 cookie 并以 `Authorization` 转发给内部后端，经 `GET /api/panel/session` 校验并把 `{ user, iat, exp }` 注入 `QueryClient` 脱水到客户端；登出调公开的 `POST /api/panel/logout`。兼容旧版 JSON `hp_auth` / `pb_auth` cookie，旧会话在挂载时自动触发一次 `auth-refresh` 无感升级为 `HttpOnly`。
 - **路由守卫**：`src/api/guards.ts`，在路由 `beforeLoad` 里用，与后端守卫对齐（非 admin 访问 admin 页 → 跳自己的账号页）。
 - 路径别名 `~/*` → `src/*`；`VITE_API_BASE_URL` 指向后端（dev 默认 `http://localhost:8090`，见 `.env.local`）；`__APP_VERSION__` 由 vite 从根 `VERSION` 注入。
 - `vite.config.ts` 有一条仅 dev 生效的 `server.proxy`：把 `/l/:id/favicon` 转到后端 `/api/resource-links/:id/favicon`。Nitro 的 dev 中间件把带 `Sec-Fetch-Dest: image` 的请求当静态资源处理、不进应用路由，不加代理图标在 `pnpm dev` 下 404；生产构建不受影响。
@@ -410,6 +411,7 @@ hysterical-panel/
 | `PANEL_SSR_API_BASE_URL` | 否 | 前端 Nitro SSR 进程访问后端的运行期地址；Docker Compose 默认 `http://backend:8090` |
 | `PANEL_LOG_LEVEL` | 否 | 前端 Nitro SSR 服务端日志级别（`error` / `warn` / `info` / `debug`），默认 `info`；只影响服务端 stdout/stderr，不进浏览器 |
 | `PANEL_CORS_MAX_AGE` | 否 | 预检缓存 `Access-Control-Max-Age`（秒），默认 `7200`；`0` 关闭 |
+| `PANEL_COOKIE_DOMAIN` | 否 | `HttpOnly` 登录 cookie 的可选 `Domain`（前后端分属同一父域的不同子域时配置，如 `.example.com`；留空为 host-only） |
 | `PANEL_WEBAUTHN_RP_ID` | 否 | passkey 的稳定 Relying Party ID（通常是面板域名，无端口/协议）|
 | `PANEL_WEBAUTHN_ORIGINS` | 否 | passkey 允许的精确前端 origin，逗号分隔。**与 `PANEL_WEBAUTHN_RP_ID` 都未设、且无静态面板 origin 时 passkey 整体禁用** |
 | `PB_DATA_DIR` | 否 | PocketBase 数据目录，默认 `./pb_data`；CLI `--dir` 优先级更高 |

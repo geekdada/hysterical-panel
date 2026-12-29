@@ -31,7 +31,7 @@ export async function uploadFile(file: File, options: UploadOptions = {}): Promi
   }
   const [auth, config] = await Promise.all([ensureSessionFresh(), fetchPanelConfig()]);
   if (options.signal?.aborted) throw new UploadAbortedError();
-  if (!auth?.token) {
+  if (!auth) {
     markSessionRecoveryFailed();
     throw new PanelApiError(m.error_session_renew(), 401);
   }
@@ -41,7 +41,7 @@ export async function uploadFile(file: File, options: UploadOptions = {}): Promi
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${resolvePanelOrigin(config)}/api/panel/files`);
-    xhr.setRequestHeader("Authorization", auth.token);
+    xhr.withCredentials = true;
     xhr.responseType = "json";
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) options.onProgress?.(event.loaded / event.total);

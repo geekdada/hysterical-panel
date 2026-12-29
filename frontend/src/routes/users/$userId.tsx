@@ -130,8 +130,8 @@ function AccountDetailPage() {
   const error = overviewQuery.error && !notFound ? queryErrorMessage(overviewQuery.error) : "";
   const updatedAt = overviewQuery.dataUpdatedAt || null;
 
-  function handleLogout() {
-    clearAuth();
+  async function handleLogout() {
+    await clearAuth();
     window.location.href = "/login";
   }
 

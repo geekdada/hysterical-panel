@@ -57,8 +57,9 @@ export function UserMenu({ auth }: { auth: Auth }) {
       return;
     }
     if (key === "sign-out") {
-      clearAuth();
-      window.location.href = "/login";
+      void clearAuth().then(() => {
+        window.location.href = "/login";
+      });
     }
   }
 

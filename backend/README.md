@@ -36,6 +36,7 @@ make serve     # 或: go run . serve
 | `PANEL_BACKEND_URL_BASE` | 否 | 后端公开地址，经 `GET /api/panel/config` 回给前端；OIDC issuer 也由它派生 |
 | `PANEL_POCKETBASE_ADMIN_URL` | 否 | 用户菜单「PocketBase 管理」打开的地址，用于公网访问不到 `/_/` 的部署；填完整 URL（如 `http://10.0.0.5:8090/_/`），原样打开。未设置则用后端公开地址的 `/_/`。只经仅 admin 的 `GET /settings` 返回，不出现在公开的 `/config` |
 | `PANEL_CORS_MAX_AGE` | 否 | 预检 `Access-Control-Max-Age`（秒），默认 `7200`；`0` 表示不发送 |
+| `PANEL_COOKIE_DOMAIN` | 否 | 可选的 `HttpOnly` 登录 cookie `Domain`（前后端分属同一父域的不同子域时设置，如 `.example.com`；留空为 host-only） |
 | `PB_DATA_DIR` | 否 | PocketBase 数据目录，默认 `./pb_data`；CLI `--dir` 优先级更高 |
 | `MMDB_DIR` | 否 | IP 元数据 MMDB 目录，默认 `./mmdb`，需包含 `ipinfo_lite.mmdb` |
 | `PB_ENCRYPTION_KEY` | 否 | PocketBase 设置库加密密钥，须为 **32 字符**；未设置则设置库明文存储 |
@@ -101,7 +102,9 @@ PocketBase 默认不信任这些头，此时所有请求的来源 IP 都是代�
 | POST | `/users/{id}/subscriptions/{subscriptionId}/reschedule` | 管理员改期当前订阅：`{ starts_at }`（UTC，不晚于 now，改期后仍覆盖 now，不早于上一份自然到期订阅的 `ends_at`，可与已终止的订阅重叠），排队订阅同步平移；本窗口用量、加额与额度随之保留；返回全部授予记录 |
 | PATCH/DELETE | `/users/{id}` | 改/删；停用或修改 `auth_string` 时异步 Kick |
 | POST | `/users/{id}/reset-auth-string` | 随机生成新的 Current Auth String 并返回，旧值转 Retired，异步 Kick（active 的 admin 或本人） |
-| POST | `/users/{id}/password` | 本人设置新面板密码 `{ password, password_confirm }`，不校验旧密码；其他会话失效，返回新的 `{token, record}` 保留当前会话，不计为登录（仅 active 的本人） |
+| POST | `/users/{id}/password` | 本人设置新面板密码 `{ password, password_confirm }`，不校验旧密码；其他会话失效，返回新的 `{token, record}` 并刷新 `HttpOnly` cookie 保留当前会话，不计为登录（仅 active 的本人） |
+| GET | `/session` | 返回当前已登录可用账号的精简信息与 JWT `iat`/`exp`（不含 token；供 SSR 与前端续期调度使用） |
+| POST | `/logout` | **公开**。清除 `HttpOnly` `hp_auth`（与旧版 `pb_auth`）登录 cookie，即使当前 cookie 已过期也可调用 |
 | GET | `/users/{id}/traffic/summary` | 当日（UTC）用量，按节点拆分（admin 或本人） |
 | GET | `/users/{id}/traffic/series` | 趋势 `?granularity=hourly\|daily&from=&to=&node=`（admin 或本人；`from`/`to`/`bucket` 均为 **UTC**） |
 | GET | `/users/{id}/live` | 实时 streams 诊断（admin；活跃流、域名榜、客户端连接维度） |
@@ -239,7 +242,7 @@ users collection 的 List / View / Create / Update / Delete API 规则由迁移 
 - `POST /api/resource-links/{id}/visit`：`visit_count += 1`、写 `last_visited_at`，返回 `{ "url": "<target>" }`；未知 id 404。前端 `/l/{id}` 服务端路由调用它后再跳转。
 - `GET /api/resource-links/{id}/favicon`：返回保存的图标副本，不请求目标站点；`Cache-Control: public, max-age=86400`，`ETag` 为 `favicon_hash`，命中 `If-None-Match` 返回 304；未知 id 或无图标 404。
 - 抓取在保存时同步发生（`internal/linkmeta`）：页面 ≤512 KiB、图标 ≤100 KiB、最多 3 次重定向、整体 10s 上限，接受任意 `image/*`（含 SVG）；抓取失败不阻止保存。
-- **已接受的取舍**：图标从面板 origin 原样提供（含 SVG），这些公开路由没有 CSP，而面板 token cookie 不是 HttpOnly，恶意 SVG 可在面板 origin 执行脚本。链接由 admin 添加，但目标内容仍是外部输入，此风险是已知且有意的选择。
+- **已接受的取舍**：图标从面板 origin 原样提供（含 SVG），这些公开路由没有 CSP，恶意 SVG 仍可在面板 origin 执行脚本（尽管 `hp_auth` 已改为 `HttpOnly`，无法直接读取 token 字符串）。链接由 admin 添加，但目标内容仍是外部输入，此风险是已知且有意的选择。
 
 ### 公告与文件上传
 

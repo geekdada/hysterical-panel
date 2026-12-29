@@ -43,6 +43,11 @@ type Config struct {
 
 	// PanelWebAuthnOrigins is a comma-separated list of exact frontend origins allowed for passkeys.
 	PanelWebAuthnOrigins string `env:"PANEL_WEBAUTHN_ORIGINS"`
+
+	// PanelCookieDomain optionally scopes the HttpOnly auth cookie to a shared
+	// parent domain when frontend and backend live on sibling subdomains.
+	// Empty (default) issues a host-only cookie.
+	PanelCookieDomain string `env:"PANEL_COOKIE_DOMAIN"`
 }
 
 // WebAuthnConfig contains normalized passkey configuration.
@@ -68,6 +73,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if _, err := cfg.WebAuthn(); err != nil {
+		return Config{}, err
+	}
+	if _, err := cfg.CookieDomain(); err != nil {
 		return Config{}, err
 	}
 	if cfg.PanelCorsMaxAge < 0 {
@@ -121,6 +129,19 @@ func (c Config) PocketBaseAdminURL() (string, error) {
 	}
 	if _, err := parseHTTPURL(raw); err != nil {
 		return "", fmt.Errorf("config: PANEL_POCKETBASE_ADMIN_URL: %w", err)
+	}
+	return raw, nil
+}
+
+// CookieDomain returns the validated cookie Domain attribute, or "" for host-only.
+func (c Config) CookieDomain() (string, error) {
+	raw := strings.TrimSpace(c.PanelCookieDomain)
+	if raw == "" {
+		return "", nil
+	}
+	host := strings.TrimPrefix(raw, ".")
+	if err := validateWebAuthnRPID(host); err != nil || strings.ContainsAny(raw, " \t\r\n;") {
+		return "", fmt.Errorf("config: PANEL_COOKIE_DOMAIN: must be a hostname without scheme, path, or port")
 	}
 	return raw, nil
 }

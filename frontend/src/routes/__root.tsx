@@ -24,17 +24,21 @@ import {
   isPasskeySoftError,
   listPasskeys,
   loginWithPasskey,
-  readAuthCookie,
   registerPasskey,
   type Auth,
 } from "~/api/auth";
+import { hasLegacyClientAuthCookie } from "~/api/cookie";
 import { PanelQueryDevtools } from "~/api/query-provider";
 import { panelConfigQueryOptions } from "~/api/queries";
 import {
+  SESSION_QUERY_KEY,
   clearSessionRecoveryFailed,
   ensureSessionFresh,
+  getClientSession,
   getSessionRecoveryFailed,
   msUntilRefresh,
+  resolveRouteAuth,
+  setClientSession,
   subscribeSessionEvents,
   subscribeSessionRecovery,
 } from "~/api/session";
@@ -50,7 +54,10 @@ export interface RouterContext {
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  beforeLoad: () => ({ auth: readAuthCookie(), timeZone: readSsrTimeZone() }),
+  beforeLoad: async ({ context }) => ({
+    auth: await resolveRouteAuth(context.queryClient),
+    timeZone: readSsrTimeZone(),
+  }),
   // Prefetch the config on every page so SSR renders the real app name.
   loader: async ({ context }) => {
     const config = await context.queryClient
@@ -187,9 +194,9 @@ function SessionKeeper() {
     function scheduleNext(fallbackDelayMs?: number) {
       clearTimer();
       if (cancelled) return;
-      const current = readAuthCookie();
-      if (!current?.token) return;
-      const delay = fallbackDelayMs ?? msUntilRefresh(current.token);
+      const current = getClientSession();
+      if (!current) return;
+      const delay = fallbackDelayMs ?? msUntilRefresh(current);
       if (delay === null) return;
       timeoutId = window.setTimeout(
         () => {
@@ -200,23 +207,26 @@ function SessionKeeper() {
       );
     }
 
-    async function refresh() {
-      const previousToken = readAuthCookie()?.token;
-      if (!previousToken) return;
-      const refreshed = await ensureSessionFresh();
+    async function refresh(force = false) {
+      const previous = getClientSession();
+      if (!previous) return;
+      const refreshed = await ensureSessionFresh({ force });
       if (cancelled) return;
       if (!refreshed) {
         // Back off on transient failure; visibilitychange still retries immediately.
         scheduleNext(REFRESH_RETRY_BACKOFF_MS);
         return;
       }
-      if (refreshed.token !== previousToken) {
+      if (refreshed.exp !== previous.exp) {
+        queryClient.setQueryData(SESSION_QUERY_KEY, refreshed);
         await router.invalidate();
       }
       scheduleNext();
     }
 
-    void refresh();
+    // Upgrade any pre-migration non-HttpOnly client cookie to the server-set
+    // HttpOnly cookie on first mount without signing the user out.
+    void refresh(hasLegacyClientAuthCookie());
 
     function onVisibilityChange() {
       if (document.visibilityState === "visible") {
@@ -230,16 +240,21 @@ function SessionKeeper() {
       if (cancelled) return;
       clearSessionRecoveryFailed();
       if (event.type === "signed-out") {
+        setClientSession(null);
         clearTimer();
         queryClient.clear();
+        queryClient.setQueryData(SESSION_QUERY_KEY, null);
         void router.invalidate();
         return;
       }
-      if (event.userId !== userId) {
+      setClientSession(event.session);
+      if (event.session.user.id !== userId) {
         queryClient.clear();
+        queryClient.setQueryData(SESSION_QUERY_KEY, event.session);
         window.location.href = "/";
         return;
       }
+      queryClient.setQueryData(SESSION_QUERY_KEY, event.session);
       scheduleNext();
       void router.invalidate();
     });
@@ -279,9 +294,11 @@ function SessionRecoveryBanner() {
     setRecoveryError("");
     try {
       const user = await loginWithPasskey();
+      queryClient.setQueryData(SESSION_QUERY_KEY, getClientSession());
       if (user.id !== currentUserId) {
         // Passkey signed into a different account — clear cached data for the old user.
         queryClient.clear();
+        queryClient.setQueryData(SESSION_QUERY_KEY, getClientSession());
         window.location.href = "/";
         return;
       }
@@ -298,10 +315,11 @@ function SessionRecoveryBanner() {
     }
   }
 
-  function signInAgain() {
+  async function signInAgain() {
     const redirect = safeRedirectPath(`${window.location.pathname}${window.location.search}`);
-    clearAuth();
+    await clearAuth();
     queryClient.clear();
+    queryClient.setQueryData(SESSION_QUERY_KEY, null);
     void router.navigate({ to: "/login", search: redirect ? { redirect } : {} });
   }
 
