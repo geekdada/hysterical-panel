@@ -1,15 +1,13 @@
+import { clearLegacyClientAuthCookies } from "./cookie";
 import {
-  clearAuthCookies,
-  isTokenUsable,
-  readAuthCookieValue,
-  readAuthCookieValueClient,
-  writeAuthCookie,
-} from "./cookie";
-import {
+  authFromTokenResponse,
   broadcastSessionEvent,
   clearSessionRecoveryFailed,
   ensureSessionFresh,
+  setClientSession,
   wrapFetchWithSession,
+  type Auth,
+  type AuthUser,
 } from "./session";
 import { fetchPanelConfig, resolvePanelOrigin, resolveRequestApiBaseUrl } from "./panel-config";
 import { localizeApiError } from "~/lib/api-error";
@@ -21,17 +19,7 @@ import type {
   RegistrationResponseJSON,
 } from "@simplewebauthn/browser";
 
-export interface AuthUser {
-  id: string;
-  email: string;
-  role: "admin" | "user";
-  status: "active" | "disabled";
-}
-
-export interface Auth {
-  token: string;
-  user: AuthUser;
-}
+export type { Auth, AuthUser };
 
 interface AuthResponse {
   token: string;
@@ -97,28 +85,15 @@ const PENDING_OAUTH_LOGIN_KEY = "hp:pending-oauth-login";
 // The backend receives the provider redirect, including Apple's form_post,
 // and forwards code and state to the frontend /oauth-callback route.
 const OAUTH_REDIRECT_PATH = "/api/panel/oauth2-redirect";
+const OAUTH_LINK_HEADER = "X-Panel-OAuth-Link";
 const sessionFetch = wrapFetchWithSession(fetch);
 
-function parseAuth(raw: string | null | undefined): Auth | null {
-  if (!raw) return null;
-  try {
-    const data = JSON.parse(raw) as { token?: string; record?: AuthUser };
-    if (!data.token || !data.record || !isTokenUsable(data.token)) return null;
-    return { token: data.token, user: data.record };
-  } catch {
-    return null;
-  }
-}
-
-export function readAuthCookie(): Auth | null {
-  return parseAuth(readAuthCookieValue());
-}
-
 export function storeAuthResponse(data: AuthResponse): AuthUser {
-  writeAuthCookie(data.token, data.record);
+  const session = authFromTokenResponse(data.token, data.record);
+  setClientSession(session);
   clearSessionRecoveryFailed();
-  broadcastSessionEvent({ type: "refreshed", userId: data.record.id });
-  return data.record;
+  broadcastSessionEvent({ type: "refreshed", session });
+  return session.user;
 }
 
 function markFreshPasswordLogin(userId: string): void {
@@ -163,6 +138,7 @@ export async function login(email: string, password: string): Promise<PasswordLo
   const base = await resolveRequestApiBaseUrl();
   const res = await fetch(`${base}/api/collections/users/auth-with-password`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ identity: email, password }),
   });
@@ -212,7 +188,7 @@ export interface RegisterResult {
 
 /**
  * Self-service registration. Returns the raw result so the caller can branch:
- * a code-backed signup carries token+record (store it and you're logged in),
+ * a code-backed signup sets the HttpOnly cookie and carries token+record,
  * while the open no-code path returns requires_verification=true and the user
  * must confirm the emailed link before they can sign in.
  */
@@ -224,6 +200,7 @@ export async function register(
   const base = await resolveRequestApiBaseUrl();
   const res = await fetch(`${base}/api/panel/register`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password, ...(code ? { code } : {}) }),
   });
@@ -301,10 +278,24 @@ export async function confirmPasswordReset(
   }
 }
 
-export function clearAuth(): void {
-  clearAuthCookies();
+/**
+ * Clears the server-managed HttpOnly session cookie and resets local session
+ * state across open tabs.
+ */
+export async function clearAuth(): Promise<void> {
+  setClientSession(null);
+  clearLegacyClientAuthCookies();
   clearSessionRecoveryFailed();
   broadcastSessionEvent({ type: "signed-out" });
+  try {
+    const base = await resolveRequestApiBaseUrl();
+    await fetch(`${base}/api/panel/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
+  } catch {
+    // Best-effort when offline; client state is already cleared.
+  }
 }
 
 function fetchAuthMethods(): Promise<AuthMethodsResponse> {
@@ -406,8 +397,9 @@ export function takePendingOAuth(): PendingOAuth | null {
 
 /**
  * Exchanges the provider's authorization code. A login stores the new panel
- * session. A link sends the current session token, so PocketBase attaches the
- * identity to the signed-in user even when the provider email differs.
+ * session. A link sends the X-Panel-OAuth-Link header so the backend authenticates
+ * via the HttpOnly session cookie and attaches the identity to the signed-in user
+ * even when the provider email differs.
  */
 export async function completeOAuth(
   pending: PendingOAuth | null,
@@ -428,7 +420,10 @@ export async function completeOAuth(
   }
   const auth = await apiFetch<AuthResponse>("/api/collections/users/auth-with-oauth2", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(linking ? authHeaders() : {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(linking ? { [OAUTH_LINK_HEADER]: "1" } : {}),
+    },
     body: JSON.stringify({
       provider: pending.provider,
       code,
@@ -464,9 +459,7 @@ export async function loginWithPasskey(): Promise<AuthUser> {
 }
 
 export async function listPasskeys(userId: string): Promise<Passkey[]> {
-  return apiFetch<Passkey[]>(`/api/panel/users/${encodeURIComponent(userId)}/passkeys`, {
-    headers: authHeaders(),
-  });
+  return apiFetch<Passkey[]>(`/api/panel/users/${encodeURIComponent(userId)}/passkeys`);
 }
 
 export async function registerPasskey(
@@ -477,10 +470,7 @@ export async function registerPasskey(
   const { startRegistration } = await import("@simplewebauthn/browser");
   const challenge = await apiFetch<PasskeyOptionsResponse<PublicKeyCredentialCreationOptionsJSON>>(
     `/api/panel/users/${encodeURIComponent(userId)}/passkeys/registration/options`,
-    {
-      method: "POST",
-      headers: authHeaders(),
-    }
+    { method: "POST" }
   );
   const credential: RegistrationResponseJSON = await startRegistration({
     optionsJSON: challenge.options,
@@ -490,7 +480,7 @@ export async function registerPasskey(
     `/api/panel/users/${encodeURIComponent(userId)}/passkeys/registration/finish`,
     {
       method: "POST",
-      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         challenge_id: challenge.challenge_id,
         credential,
@@ -503,10 +493,7 @@ export async function registerPasskey(
 export async function deletePasskey(userId: string, passkeyId: string): Promise<void> {
   await apiFetch(
     `/api/panel/users/${encodeURIComponent(userId)}/passkeys/${encodeURIComponent(passkeyId)}`,
-    {
-      method: "DELETE",
-      headers: authHeaders(),
-    }
+    { method: "DELETE" }
   );
 }
 
@@ -518,17 +505,6 @@ export function isPasskeySoftError(error: unknown): boolean {
     error.message.toLowerCase().includes("not allowed") ||
     error.message.toLowerCase().includes("cancel")
   );
-}
-
-function authHeaders(): Record<string, string> {
-  const raw = readAuthCookieValueClient();
-  if (!raw) return {};
-  try {
-    const { token } = JSON.parse(raw) as { token?: string };
-    return token ? { Authorization: token } : {};
-  } catch {
-    return {};
-  }
 }
 
 async function apiFetch<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {

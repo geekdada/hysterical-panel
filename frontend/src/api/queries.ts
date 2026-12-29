@@ -6,14 +6,11 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { fetchLoginMethods, listPasskeys } from "./auth";
+import { fetchLoginMethods, listPasskeys, storeAuthResponse, type AuthUser } from "./auth";
 import { apiClient } from "./client";
-import { writeAuthCookie } from "./cookie";
 import { fetchPanelConfig } from "./panel-config";
 import { REFRESH_MS } from "./query-provider";
 import {
-  broadcastSessionEvent,
-  clearSessionRecoveryFailed,
   getSessionRecoveryFailed,
   isSessionAuthError,
   shouldSuppressSessionError,
@@ -590,10 +587,8 @@ export async function changeOwnPassword(
     m.error_password_change(),
     m.error_password_change_network()
   );
-  if (!auth.token) throw new Error(m.error_password_change());
-  writeAuthCookie(auth.token, auth.record);
-  clearSessionRecoveryFailed();
-  broadcastSessionEvent({ type: "refreshed", userId: id });
+  if (!auth.token || !auth.record) throw new Error(m.error_password_change());
+  storeAuthResponse({ token: auth.token, record: auth.record as AuthUser });
 }
 
 export function fetchDashboardTraffic(range: TrafficRangeQuery): Promise<PanelTraffic | null> {

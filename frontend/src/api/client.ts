@@ -1,6 +1,6 @@
 import createClient from "openapi-fetch";
 import type { paths } from "./schema";
-import { readAuthCookieValue } from "./cookie";
+import { readServerAuthToken } from "./cookie";
 import { resolveRequestApiBaseUrl, resolveServerApiBaseUrl } from "./panel-config";
 import { wrapFetchWithSession } from "./session";
 
@@ -44,7 +44,7 @@ class PanelRequest extends Request {
       super(`${resolveServerApiBaseUrl()}${input}`, init);
       return;
     }
-    super(input, init);
+    super(input, typeof window !== "undefined" ? { credentials: "include", ...init } : init);
   }
 }
 
@@ -56,16 +56,13 @@ export const apiClient = createClient<paths>({
 
 const authMiddleware = {
   onRequest({ request }: { request: Request }) {
-    // Read the token per request: document.cookie in the browser, request
-    // AsyncLocalStorage on the server, with no shared auth state.
-    const raw = readAuthCookieValue();
-    if (raw) {
-      try {
-        const { token } = JSON.parse(raw) as { token?: string };
-        if (token) request.headers.set("Authorization", token);
-      } catch {
-        // Malformed cookie → send the request unauthenticated.
-      }
+    // In the browser, the HttpOnly hp_auth cookie rides automatically via
+    // credentials: "include". During SSR, read the incoming request's cookie
+    // from TanStack Start's per-request AsyncLocalStorage and forward it as an
+    // Authorization header to the internal backend.
+    if (typeof window === "undefined") {
+      const token = readServerAuthToken();
+      if (token) request.headers.set("Authorization", `Bearer ${token}`);
     }
     return undefined;
   },

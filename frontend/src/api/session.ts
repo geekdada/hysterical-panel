@@ -1,14 +1,29 @@
-import {
-  isTokenUsable,
-  parseJwtExp,
-  parseJwtIat,
-  readAuthCookieValueClient,
-  writeAuthCookie,
-} from "./cookie";
+import type { QueryClient } from "@tanstack/react-query";
+import { isTokenUsable, parseJwtExp, parseJwtIat, readServerAuthToken } from "./cookie";
 import { resolveRequestApiBaseUrl } from "./panel-config";
-import type { Auth, AuthUser } from "./auth";
+import type { components } from "./schema";
 
-export { isTokenUsable };
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: "admin" | "user";
+  status: "active" | "disabled";
+}
+
+export interface Auth {
+  user: AuthUser;
+  iat: number;
+  exp: number;
+}
+
+interface AuthResponse {
+  token: string;
+  record: AuthUser;
+}
+
+type PanelSessionResponse = components["schemas"]["PanelSessionResponse"];
+
+export const SESSION_QUERY_KEY = ["panel", "session"] as const;
 
 const CLOCK_SKEW_SECONDS = 30;
 const REFRESH_SOON_SECONDS = 60 * 60 * 24; // 24h cap for long-lived tokens
@@ -19,12 +34,12 @@ const SESSION_CHANNEL_NAME = "hp:session";
 const REFRESH_LOCK_NAME = "hp:auth-refresh";
 const SESSION_RETRY_HEADER = "x-hp-session-retry";
 
-interface AuthResponse {
-  token: string;
-  record: AuthUser;
-}
+export type SessionBroadcastEvent = { type: "refreshed"; session: Auth } | { type: "signed-out" };
 
-export type SessionBroadcastEvent = { type: "refreshed"; userId: string } | { type: "signed-out" };
+// Client-only session mirror (never populated on SSR, where each request uses
+// its own per-request QueryClient and incoming Cookie header).
+let clientSession: Auth | null = null;
+let clientSessionReady = false;
 
 let recoveringCount = 0;
 let sessionRecoveryFailed = false;
@@ -57,6 +72,40 @@ export function clearSessionRecoveryFailed(): void {
 export function subscribeSessionRecovery(listener: () => void): () => void {
   recoveryListeners.add(listener);
   return () => recoveryListeners.delete(listener);
+}
+
+export function getClientSession(): Auth | null {
+  if (typeof window === "undefined") return null;
+  return clientSession;
+}
+
+export function setClientSession(session: Auth | null): void {
+  if (typeof window === "undefined") return;
+  clientSession = session;
+  clientSessionReady = true;
+}
+
+export function isSessionUsable(auth: Auth | null | undefined): auth is Auth {
+  if (!auth?.user?.id) return false;
+  if (!auth.exp) return true;
+  return auth.exp > Date.now() / 1000 + CLOCK_SKEW_SECONDS;
+}
+
+/** Build non-secret Auth state from a freshly minted token+record response. */
+export function authFromTokenResponse(token: string, record: AuthUser): Auth {
+  const now = Math.floor(Date.now() / 1000);
+  const exp = parseJwtExp(token) ?? now + DEFAULT_TOKEN_LIFETIME_SECONDS;
+  const iat = parseJwtIat(token) ?? now;
+  return {
+    user: {
+      id: record.id,
+      email: record.email,
+      role: record.role,
+      status: record.status,
+    },
+    iat,
+    exp,
+  };
 }
 
 function ensureSessionChannel(): BroadcastChannel | null {
@@ -100,39 +149,96 @@ function refreshLeadSeconds(lifetimeSeconds: number): number {
   return Math.min(REFRESH_SOON_SECONDS, lifetimeSeconds * REFRESH_SOON_FRACTION);
 }
 
-export function shouldRefreshSoon(token: string): boolean {
-  const exp = parseJwtExp(token);
-  if (!exp) return true;
-  const now = Date.now() / 1000;
-  const remaining = exp - now;
-  if (remaining <= CLOCK_SKEW_SECONDS) return false;
-  const iat = parseJwtIat(token);
-  const lifetime = iat ? Math.max(exp - iat, 1) : DEFAULT_TOKEN_LIFETIME_SECONDS;
-  return remaining <= refreshLeadSeconds(lifetime);
+function sessionLifetimeSeconds(auth: Auth): number {
+  return auth.iat > 0 && auth.exp > auth.iat
+    ? Math.max(auth.exp - auth.iat, 1)
+    : DEFAULT_TOKEN_LIFETIME_SECONDS;
 }
 
-/** Milliseconds until the token enters its refresh window, capped at 24h. */
-export function msUntilRefresh(token: string): number | null {
-  const exp = parseJwtExp(token);
-  if (!exp) return null;
+export function shouldRefreshSoon(auth: Auth): boolean {
+  if (!auth.exp) return true;
   const now = Date.now() / 1000;
-  if (exp - now <= CLOCK_SKEW_SECONDS) return null;
-  const iat = parseJwtIat(token);
-  const lifetime = iat ? Math.max(exp - iat, 1) : DEFAULT_TOKEN_LIFETIME_SECONDS;
-  const refreshAt = exp - refreshLeadSeconds(lifetime);
+  const remaining = auth.exp - now;
+  if (remaining <= CLOCK_SKEW_SECONDS) return false;
+  return remaining <= refreshLeadSeconds(sessionLifetimeSeconds(auth));
+}
+
+/** Milliseconds until the session enters its refresh window, capped at 24h. */
+export function msUntilRefresh(auth: Auth): number | null {
+  if (!auth.exp) return null;
+  const now = Date.now() / 1000;
+  if (auth.exp - now <= CLOCK_SKEW_SECONDS) return null;
+  const refreshAt = auth.exp - refreshLeadSeconds(sessionLifetimeSeconds(auth));
   const delayMs = Math.max(0, Math.ceil((refreshAt - now) * 1000));
   return Math.min(delayMs, MAX_REFRESH_TIMER_MS);
 }
 
-function parseAuthFromRaw(raw: string | null | undefined): Auth | null {
-  if (!raw) return null;
-  try {
-    const data = JSON.parse(raw) as { token?: string; record?: AuthUser };
-    if (!data.token || !data.record) return null;
-    return { token: data.token, user: data.record };
-  } catch {
-    return null;
+async function fetchSessionFromServer(): Promise<Auth | null> {
+  const isServer = typeof window === "undefined";
+  const headers: Record<string, string> = {};
+  if (isServer) {
+    const token = readServerAuthToken();
+    if (!token || !isTokenUsable(token)) return null;
+    headers.Authorization = `Bearer ${token}`;
   }
+
+  const base = await resolveRequestApiBaseUrl();
+  const res = await fetch(`${base}/api/panel/session`, {
+    method: "GET",
+    headers,
+    ...(isServer ? {} : { credentials: "include" as const }),
+  });
+  if (!res.ok) return null;
+
+  const body = (await res.json().catch(() => null)) as PanelSessionResponse | null;
+  if (!body?.user?.id) return null;
+  const auth: Auth = {
+    user: {
+      id: body.user.id,
+      email: body.user.email,
+      role: body.user.role,
+      status: body.user.status,
+    },
+    iat: body.iat ?? 0,
+    exp: body.exp ?? 0,
+  };
+  return isSessionUsable(auth) ? auth : null;
+}
+
+/**
+ * Resolve the current Auth session for TanStack Router `beforeLoad`.
+ * On SSR: verifies the incoming HttpOnly cookie via GET /api/panel/session
+ * (0 network calls when no cookie is present) and dehydrates into QueryClient.
+ * On the client: reuses the hydrated QueryClient / in-memory session with 0
+ * network calls during hydration and SPA navigation.
+ */
+export async function resolveRouteAuth(queryClient: QueryClient): Promise<Auth | null> {
+  if (typeof window === "undefined") {
+    return queryClient.ensureQueryData({
+      queryKey: SESSION_QUERY_KEY,
+      queryFn: fetchSessionFromServer,
+      staleTime: Infinity,
+    });
+  }
+
+  if (clientSessionReady) {
+    return isSessionUsable(clientSession) ? clientSession : null;
+  }
+
+  const hydrated = queryClient.getQueryData<Auth | null>(SESSION_QUERY_KEY);
+  if (hydrated !== undefined) {
+    const usable = isSessionUsable(hydrated) ? hydrated : null;
+    setClientSession(usable);
+    return usable;
+  }
+
+  const fetched = await queryClient.ensureQueryData({
+    queryKey: SESSION_QUERY_KEY,
+    queryFn: fetchSessionFromServer,
+    staleTime: Infinity,
+  });
+  setClientSession(fetched);
+  return fetched;
 }
 
 async function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
@@ -144,26 +250,26 @@ async function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
 
 export async function refreshAuthToken(options?: {
   force?: boolean;
-  staleToken?: string;
+  staleExp?: number;
 }): Promise<Auth | null> {
   return withRefreshLock(async () => {
-    const auth = parseAuthFromRaw(readAuthCookieValueClient());
-    if (!auth?.token || !isTokenUsable(auth.token)) return null;
+    const current = getClientSession();
+    if (!current || !isSessionUsable(current)) return null;
 
-    // Another tab may have already rotated the cookie while we waited for the lock.
-    if (options?.staleToken && auth.token !== options.staleToken) {
+    // Another tab may have already rotated the HttpOnly cookie while we waited for the lock.
+    if (options?.staleExp && current.exp > options.staleExp) {
       clearSessionRecoveryFailed();
-      return auth;
+      return current;
     }
-    if (!options?.force && !options?.staleToken && !shouldRefreshSoon(auth.token)) {
+    if (!options?.force && !options?.staleExp && !shouldRefreshSoon(current)) {
       clearSessionRecoveryFailed();
-      return auth;
+      return current;
     }
 
     const base = await resolveRequestApiBaseUrl();
     const res = await fetch(`${base}/api/collections/users/auth-refresh`, {
       method: "POST",
-      headers: { Authorization: auth.token },
+      credentials: "include",
     });
 
     const body = (await res.json().catch(() => ({}))) as AuthResponse & {
@@ -173,10 +279,11 @@ export async function refreshAuthToken(options?: {
       return null;
     }
 
-    writeAuthCookie(body.token, body.record);
+    const next = authFromTokenResponse(body.token, body.record);
+    setClientSession(next);
     clearSessionRecoveryFailed();
-    broadcastSessionEvent({ type: "refreshed", userId: body.record.id });
-    return { token: body.token, user: body.record };
+    broadcastSessionEvent({ type: "refreshed", session: next });
+    return next;
   });
 }
 
@@ -184,7 +291,7 @@ let refreshFlight: Promise<Auth | null> | null = null;
 
 export function refreshAuthTokenSingleFlight(options?: {
   force?: boolean;
-  staleToken?: string;
+  staleExp?: number;
 }): Promise<Auth | null> {
   if (!refreshFlight) {
     refreshFlight = refreshAuthToken(options).finally(() => {
@@ -195,45 +302,40 @@ export function refreshAuthTokenSingleFlight(options?: {
 }
 
 export async function ensureSessionFresh(options?: { force?: boolean }): Promise<Auth | null> {
-  const auth = parseAuthFromRaw(readAuthCookieValueClient());
-  if (!auth?.token || !isTokenUsable(auth.token)) return null;
-  if (!options?.force && !shouldRefreshSoon(auth.token)) return auth;
+  const current = getClientSession();
+  if (!current || !isSessionUsable(current)) return null;
+  if (!options?.force && !shouldRefreshSoon(current)) return current;
   return refreshAuthTokenSingleFlight({ force: options?.force });
 }
 
-export async function handleUnauthorized(sentToken?: string | null): Promise<string | null> {
+export async function handleUnauthorized(sentExp?: number | null): Promise<boolean> {
   recoveringCount += 1;
   try {
-    const current = parseAuthFromRaw(readAuthCookieValueClient());
-    // If another tab or keepalive already rotated the cookie after this request
-    // was sent, reuse the fresh token directly without calling auth-refresh again.
-    if (
-      current?.token &&
-      isTokenUsable(current.token) &&
-      sentToken &&
-      current.token !== sentToken
-    ) {
+    const current = getClientSession();
+    // If another tab or keepalive already rotated the HttpOnly cookie after this
+    // request was sent, retry directly without calling auth-refresh again.
+    if (current && isSessionUsable(current) && sentExp && current.exp > sentExp) {
       clearSessionRecoveryFailed();
-      return current.token;
+      return true;
     }
 
     // PocketBase auth-refresh requires a still-valid JWT; skip a doomed call.
-    if (!current?.token || !isTokenUsable(current.token)) {
+    if (!current || !isSessionUsable(current)) {
       markSessionRecoveryFailed();
-      return null;
+      return false;
     }
 
     // Passkey recovery waits for the user to press the session banner button.
     const auth = await refreshAuthTokenSingleFlight({
       force: true,
-      staleToken: sentToken ?? undefined,
+      staleExp: sentExp ?? undefined,
     });
-    if (auth?.token) {
+    if (auth) {
       clearSessionRecoveryFailed();
-      return auth.token;
+      return true;
     }
     markSessionRecoveryFailed();
-    return null;
+    return false;
   } finally {
     recoveringCount = Math.max(0, recoveringCount - 1);
   }
@@ -254,6 +356,8 @@ export function isNoSessionRetryUrl(input: RequestInfo | URL): boolean {
     url.includes("/auth-with-oauth2") ||
     url.includes("/passkeys/login/") ||
     url.includes("/passkeys/confirmation/") ||
+    url.includes("/api/panel/logout") ||
+    url.includes("/api/panel/session") ||
     url.includes("/api/panel/oidc/requests/")
   );
 }
@@ -279,8 +383,7 @@ function isRetriedRequest(input: RequestInfo | URL, init?: RequestInit): boolean
 
 function buildRetryHeaders(
   baseHeaders: HeadersInit | undefined,
-  extraHeaders: HeadersInit | undefined,
-  token: string
+  extraHeaders: HeadersInit | undefined
 ): Headers {
   const headers = new Headers(baseHeaders);
   if (extraHeaders) {
@@ -288,18 +391,20 @@ function buildRetryHeaders(
       headers.set(key, value);
     });
   }
-  headers.set("Authorization", token);
   headers.set(SESSION_RETRY_HEADER, "1");
   return headers;
 }
 
-/** Wrap fetch to retry once after silent session refresh on 401. */
+/** Wrap fetch to send cookies in the browser and retry once after silent refresh on 401. */
 export function wrapFetchWithSession(baseFetch: typeof fetch): typeof fetch {
   return async (input, init) => {
+    const isBrowser = typeof window !== "undefined";
+    const effectiveInit: RequestInit | undefined = isBrowser
+      ? { credentials: "include", ...init }
+      : init;
+
     const canRetry =
-      typeof window !== "undefined" &&
-      !isNoSessionRetryUrl(input) &&
-      !isRetriedRequest(input, init);
+      isBrowser && !isNoSessionRetryUrl(input) && !isRetriedRequest(input, effectiveInit);
 
     let retryClone: Request | null = null;
     if (canRetry && input instanceof Request) {
@@ -310,21 +415,21 @@ export function wrapFetchWithSession(baseFetch: typeof fetch): typeof fetch {
       }
     }
 
-    const sentToken = canRetry ? readHeader(input, init, "Authorization") : null;
-    const response = await baseFetch(input, init);
+    const sentExp = canRetry ? (getClientSession()?.exp ?? null) : null;
+    const response = await baseFetch(input, effectiveInit);
     if (!canRetry || response.status !== 401) return response;
 
-    const token = await handleUnauthorized(sentToken);
-    if (!token) return response;
+    const recovered = await handleUnauthorized(sentExp);
+    if (!recovered) return response;
 
     if (input instanceof Request) {
       if (!retryClone) return response;
-      const headers = buildRetryHeaders(retryClone.headers, init?.headers, token);
-      return baseFetch(new Request(retryClone, { headers }));
+      const headers = buildRetryHeaders(retryClone.headers, effectiveInit?.headers);
+      return baseFetch(new Request(retryClone, { headers, credentials: "include" }));
     }
 
-    const headers = buildRetryHeaders(undefined, init?.headers, token);
-    return baseFetch(input, { ...init, headers });
+    const headers = buildRetryHeaders(undefined, effectiveInit?.headers);
+    return baseFetch(input, { ...effectiveInit, headers, credentials: "include" });
   };
 }
 
@@ -343,6 +448,8 @@ export function shouldSuppressSessionError(): boolean {
 
 /** Exported for tests — reset module state. */
 export function resetSessionStateForTests(): void {
+  clientSession = null;
+  clientSessionReady = false;
   recoveringCount = 0;
   sessionRecoveryFailed = false;
   refreshFlight = null;
